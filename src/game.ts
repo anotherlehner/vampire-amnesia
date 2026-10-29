@@ -1,5 +1,5 @@
-export const MAP_WIDTH = 40;
-export const MAP_HEIGHT = 20;
+export const MAP_WIDTH = 60;
+export const MAP_HEIGHT = 35;
 
 export const FLOOR = 0;
 export const WALL = 1;

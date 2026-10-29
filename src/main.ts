@@ -13,6 +13,15 @@ import {
 
 const WHITE = "#ffffff";
 const BLACK = "#000000";
+const PLAY_AREA_TOP = 1;
+const SEPARATOR_ROW = PLAY_AREA_TOP + MAP_HEIGHT;
+const LOG_START_ROW = SEPARATOR_ROW + 1;
+const LOG_LINES = [
+  "Log: Placeholder message 1",
+  "Log: Placeholder message 2",
+  "Log: Placeholder message 3",
+];
+const DISPLAY_HEIGHT = LOG_START_ROW + LOG_LINES.length;
 
 interface VampireAmnesia {
   start: (target: HTMLElement | string) => void;
@@ -36,7 +45,7 @@ function start(target: HTMLElement | string): void {
 
   const display = new ROT.Display({
     width: MAP_WIDTH,
-    height: MAP_HEIGHT,
+    height: DISPLAY_HEIGHT,
     fontSize: 18,
     forceSquareRatio: true,
   });
@@ -84,14 +93,38 @@ function getDirection(key: string): Direction | null {
 }
 
 function drawGame(display: ROT.Display, map: GameMap, player: Player): void {
+  drawRow(display, 0, "CLOCK: --:--          HP: --", BLACK, WHITE);
+
   for (let x = 0; x < map.width; x += 1) {
     for (let y = 0; y < map.height; y += 1) {
       const glyph = map.cells[x][y] === WALL ? "#" : ".";
-      display.draw(x, y, glyph, WHITE, BLACK);
+      display.draw(x, y + PLAY_AREA_TOP, glyph, WHITE, BLACK);
     }
   }
 
-  display.draw(player.x, player.y, player.glyph, WHITE, BLACK);
+  display.draw(
+    player.x,
+    player.y + PLAY_AREA_TOP,
+    player.glyph,
+    WHITE,
+    BLACK,
+  );
+  drawRow(display, SEPARATOR_ROW, "-".repeat(MAP_WIDTH), WHITE, BLACK);
+  LOG_LINES.forEach((line, index) => {
+    drawRow(display, LOG_START_ROW + index, line, WHITE, BLACK);
+  });
+}
+
+function drawRow(
+  display: ROT.Display,
+  y: number,
+  text: string,
+  foreground: string,
+  background: string,
+): void {
+  for (let x = 0; x < MAP_WIDTH; x += 1) {
+    display.draw(x, y, text[x] ?? " ", foreground, background);
+  }
 }
 
 window.VampireAmnesia = { start };

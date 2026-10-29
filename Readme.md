@@ -32,7 +32,9 @@ over HTTP after building; browsers may restrict local file access.
 ## Controls
 
 Focus the game display and use the arrow keys to move. The player cannot walk
-through the room's walls.
+through the room's walls. The interface uses a 60x40 character grid: a status
+row at the top, a 60x35 play area, and a three-row placeholder log at the
+bottom, separated from the play area by a dashed line.
 
 ## Tests
 
