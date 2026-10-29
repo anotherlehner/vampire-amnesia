@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Vampire Amnesia</title>
+    <style>
+      body {
+        margin: 2rem;
+        color: #eee;
+        background: #171717;
+        font-family: sans-serif;
+      }
+
+      #game canvas {
+        display: block;
+        image-rendering: pixelated;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Vampire Amnesia</h1>
+      <div id="game"></div>
+    </main>
+    <script src="./dist/vampire-amnesia.js"></script>
+    <script>
+      window.VampireAmnesia.start("#game");
+    </script>
+  </body>
+</html>

@@ -1,0 +1,16 @@
+{
+  "name": "vampire-amnesia",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "npm run typecheck && esbuild src/main.ts --bundle --platform=browser --target=es2020 --format=iife --outfile=dist/vampire-amnesia.js",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "rot-js": "^2.2.1"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  }
+}
