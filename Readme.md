@@ -31,10 +31,14 @@ over HTTP after building; browsers may restrict local file access.
 
 ## Controls
 
-Focus the game display and use the arrow keys to move. The player cannot walk
-through the room's walls. The interface uses a 60x40 character grid: a status
-row at the top, a 60x35 play area, and a three-row placeholder log at the
-bottom, separated from the play area by a dashed line.
+Focus the game display and use the arrow keys to move. The world is a 100x100
+map with a wall boundary and sparse, randomly placed `#` obstacles. The player
+cannot walk through walls or obstacles. The interface uses a 60x40 character
+grid: a status row at the top, a 60x35 play area that scrolls across the world,
+and a three-row placeholder log at the bottom, separated from the play area by
+a dashed line. The player stays centered in the view while it can scroll and
+moves toward the edge of the view when the map boundary prevents further
+scrolling.
 
 ## Tests
 
