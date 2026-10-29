@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "build": "npm run typecheck && esbuild src/main.ts --bundle --platform=browser --target=es2020 --format=iife --outfile=dist/vampire-amnesia.js",
+    "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -11,6 +12,7 @@
   },
   "devDependencies": {
     "esbuild": "^0.28.2",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "vitest": "^5.0.5"
   }
 }

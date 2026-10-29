@@ -28,3 +28,19 @@ HTML page without a module loader:
 You can pass the game container element directly instead of a CSS selector.
 See [index.html](./index.html) for a runnable example page. Serve the project
 over HTTP after building; browsers may restrict local file access.
+
+## Controls
+
+Focus the game display and use the arrow keys to move. The player cannot walk
+through the room's walls.
+
+## Tests
+
+Run the unit tests with:
+
+```sh
+npm test
+```
+
+The tests cover room generation, player placement, and movement without
+starting a browser or rendering the game.
