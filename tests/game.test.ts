@@ -10,9 +10,11 @@ import {
 } from "../src/game";
 
 describe("createRoomMap", () => {
-  it("creates a 40 by 20 map in x/y order", () => {
+  it("creates a 60 by 35 map in x/y order", () => {
     const map = createRoomMap();
 
+    expect(MAP_WIDTH).toBe(60);
+    expect(MAP_HEIGHT).toBe(35);
     expect(map.width).toBe(MAP_WIDTH);
     expect(map.height).toBe(MAP_HEIGHT);
     expect(map.cells).toHaveLength(MAP_WIDTH);
@@ -44,8 +46,8 @@ describe("createRoomMap", () => {
 describe("createPlayer", () => {
   it("places the player at the room center", () => {
     expect(createPlayer(createRoomMap())).toEqual({
-      x: 20,
-      y: 10,
+      x: 30,
+      y: 17,
       glyph: "@",
     });
   });
@@ -60,7 +62,7 @@ describe("movePlayer", () => {
       ...player,
       x: player.x + 1,
     });
-    expect(player).toEqual({ x: 20, y: 10, glyph: "@" });
+    expect(player).toEqual({ x: 30, y: 17, glyph: "@" });
   });
 
   it("does not move into a wall", () => {
