@@ -5,10 +5,24 @@ export const VIEWPORT_HEIGHT = 35;
 
 export const FLOOR = 0;
 export const WALL = 1;
+export const LOW_GRASS = 2;
+export const TALL_GRASS = 3;
+export const SHRUB = 4;
+export const SMALL_TREE = 5;
 
 const OBSTACLE_CHANCE = 0.02;
+const DIRT_CHANCE = 0.4;
+const LOW_GRASS_CHANCE = 0.25;
+const TALL_GRASS_CHANCE = 0.17;
+const SHRUB_CHANCE = 0.12;
 
-export type MapCell = typeof FLOOR | typeof WALL;
+export type MapCell =
+  | typeof FLOOR
+  | typeof WALL
+  | typeof LOW_GRASS
+  | typeof TALL_GRASS
+  | typeof SHRUB
+  | typeof SMALL_TREE;
 
 export interface GameMap {
   width: number;
@@ -55,7 +69,32 @@ export function createRoomMap(
 
       const nearPlayerStart =
         Math.abs(x - startX) <= 1 && Math.abs(y - startY) <= 1;
-      return !nearPlayerStart && random() < OBSTACLE_CHANCE ? WALL : FLOOR;
+      if (nearPlayerStart) {
+        return FLOOR;
+      }
+
+      const roll = random();
+      if (roll < OBSTACLE_CHANCE) {
+        return WALL;
+      }
+
+      const terrainRoll = (roll - OBSTACLE_CHANCE) / (1 - OBSTACLE_CHANCE);
+      if (terrainRoll < DIRT_CHANCE) {
+        return FLOOR;
+      }
+      if (terrainRoll < DIRT_CHANCE + LOW_GRASS_CHANCE) {
+        return LOW_GRASS;
+      }
+      if (terrainRoll < DIRT_CHANCE + LOW_GRASS_CHANCE + TALL_GRASS_CHANCE) {
+        return TALL_GRASS;
+      }
+      if (
+        terrainRoll <
+        DIRT_CHANCE + LOW_GRASS_CHANCE + TALL_GRASS_CHANCE + SHRUB_CHANCE
+      ) {
+        return SHRUB;
+      }
+      return SMALL_TREE;
     }),
   );
 
@@ -103,7 +142,7 @@ export function movePlayer(
     nextPosition.x >= map.width ||
     nextPosition.y < 0 ||
     nextPosition.y >= map.height ||
-    map.cells[nextPosition.x][nextPosition.y] !== FLOOR
+    map.cells[nextPosition.x][nextPosition.y] === WALL
   ) {
     return player;
   }

@@ -3,10 +3,16 @@ import {
   createPlayer,
   createRoomMap,
   Direction,
+  FLOOR,
   GameMap,
   getViewportOffset,
+  LOW_GRASS,
+  MapCell,
   movePlayer,
   Player,
+  SHRUB,
+  SMALL_TREE,
+  TALL_GRASS,
   VIEWPORT_HEIGHT,
   VIEWPORT_WIDTH,
   WALL,
@@ -14,6 +20,8 @@ import {
 
 const WHITE = "#ffffff";
 const BLACK = "#000000";
+const STONE_GRAY = "#808080";
+const DIRT_BROWN = "#5c4033";
 const PLAY_AREA_TOP = 1;
 const SEPARATOR_ROW = PLAY_AREA_TOP + VIEWPORT_HEIGHT;
 const LOG_START_ROW = SEPARATOR_ROW + 1;
@@ -23,6 +31,17 @@ const LOG_LINES = [
   "Log: Placeholder message 3",
 ];
 const DISPLAY_HEIGHT = LOG_START_ROW + LOG_LINES.length;
+const TILE_APPEARANCE: Record<
+  MapCell,
+  { glyph: string; foreground: string }
+> = {
+  [FLOOR]: { glyph: ".", foreground: DIRT_BROWN },
+  [WALL]: { glyph: "#", foreground: STONE_GRAY },
+  [LOW_GRASS]: { glyph: ",", foreground: "#8bc34a" },
+  [TALL_GRASS]: { glyph: ";", foreground: "#4caf50" },
+  [SHRUB]: { glyph: "*", foreground: "#388e3c" },
+  [SMALL_TREE]: { glyph: "T", foreground: "#1b5e20" },
+};
 
 interface VampireAmnesia {
   start: (target: HTMLElement | string) => void;
@@ -113,8 +132,17 @@ function drawGame(
   for (let x = 0; x < VIEWPORT_WIDTH; x += 1) {
     for (let y = 0; y < VIEWPORT_HEIGHT; y += 1) {
       const cell = map.cells[viewport.x + x]?.[viewport.y + y];
-      const glyph = cell === undefined ? " " : cell === WALL ? "#" : ".";
-      display.draw(x, y + PLAY_AREA_TOP, glyph, WHITE, BLACK);
+      const appearance =
+        cell === undefined
+          ? { glyph: " ", foreground: WHITE }
+          : TILE_APPEARANCE[cell];
+      display.draw(
+        x,
+        y + PLAY_AREA_TOP,
+        appearance.glyph,
+        appearance.foreground,
+        BLACK,
+      );
     }
   }
 

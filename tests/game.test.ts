@@ -4,9 +4,13 @@ import {
   createRoomMap,
   FLOOR,
   getViewportOffset,
+  LOW_GRASS,
   MAP_HEIGHT,
   MAP_WIDTH,
   movePlayer,
+  SHRUB,
+  SMALL_TREE,
+  TALL_GRASS,
   VIEWPORT_HEIGHT,
   VIEWPORT_WIDTH,
   WALL,
@@ -24,8 +28,8 @@ describe("createRoomMap", () => {
     expect(map.cells[0]).toHaveLength(MAP_HEIGHT);
   });
 
-  it("creates a wall perimeter and leaves the rest clear without obstacles", () => {
-    const map = createRoomMap(MAP_WIDTH, MAP_HEIGHT, () => 1);
+  it("creates a wall perimeter and dirt floor without obstacles", () => {
+    const map = createRoomMap(MAP_WIDTH, MAP_HEIGHT, () => 0.25);
 
     for (let x = 0; x < map.width; x += 1) {
       for (let y = 0; y < map.height; y += 1) {
@@ -37,6 +41,21 @@ describe("createRoomMap", () => {
 
         expect(map.cells[x][y]).toBe(isPerimeter ? WALL : FLOOR);
       }
+    }
+  });
+
+  it("randomly assigns each flora type to open room cells", () => {
+    const terrainRolls = [
+      { randomValue: 0.21, terrain: FLOOR },
+      { randomValue: 0.5, terrain: LOW_GRASS },
+      { randomValue: 0.7, terrain: TALL_GRASS },
+      { randomValue: 0.9, terrain: SHRUB },
+      { randomValue: 0.98, terrain: SMALL_TREE },
+    ];
+
+    for (const { randomValue, terrain } of terrainRolls) {
+      const map = createRoomMap(6, 6, () => randomValue);
+      expect(map.cells[1][1]).toBe(terrain);
     }
   });
 
@@ -129,6 +148,24 @@ describe("movePlayer", () => {
 
     expect(movePlayer(player, map, "left")).toBe(player);
     expect(movePlayer(player, map, "up")).toBe(player);
+  });
+
+  it("allows movement through grass and shrubs", () => {
+    const map = createRoomMap(MAP_WIDTH, MAP_HEIGHT, () => 0.25);
+    const player = createPlayer(map);
+
+    for (const terrain of [
+      LOW_GRASS,
+      TALL_GRASS,
+      SHRUB,
+      SMALL_TREE,
+    ] as const) {
+      map.cells[player.x + 1][player.y] = terrain;
+      expect(movePlayer(player, map, "right")).toEqual({
+        ...player,
+        x: player.x + 1,
+      });
+    }
   });
 
   it("stops the player at the world boundary", () => {
