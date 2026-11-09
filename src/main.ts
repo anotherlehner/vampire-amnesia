@@ -1,4 +1,6 @@
 import {
+  BaseItem,
+  createHealthPotion,
   createPlayer,
   createRoomMap,
   createDummy,
@@ -6,7 +8,9 @@ import {
   Direction,
   GameMap,
   movePlayer,
+  pickUpItemsAtPosition,
   Player,
+  useInventoryItem,
 } from "./game";
 import { createRenderer, LOG_LINE_COUNT } from "./renderer";
 import { MessageLog } from "./messageLog";
@@ -20,6 +24,8 @@ interface GameState {
   map: GameMap;
   player: Player;
   creatures: Creature[];
+  groundItems: BaseItem[];
+  inventory: BaseItem[];
   turn: number;
 }
 
@@ -46,6 +52,7 @@ function start(target: HTMLElement | string): void {
 
   renderer.showWelcomeScreen();
   let gameStarted = false;
+  let inventoryOpen = false;
   renderer.canvas.addEventListener("keydown", (event: KeyboardEvent) => {
     if (!gameStarted) {
       const map = getSelectedMap(event.key);
@@ -59,6 +66,8 @@ function start(target: HTMLElement | string): void {
         map,
         player,
         creatures: [createDummy(map, player)],
+        groundItems: [createHealthPotion(player.x + 1, player.y)],
+        inventory: [],
         turn: 1,
       };
       gameStarted = true;
@@ -67,9 +76,48 @@ function start(target: HTMLElement | string): void {
       return;
     }
 
+    if (!game) {
+      return;
+    }
+
+    if (event.key === "Escape") {
+      if (inventoryOpen) {
+        event.preventDefault();
+        inventoryOpen = false;
+        renderGame();
+      }
+      return;
+    }
+
+    if (inventoryOpen) {
+      const key = event.key.toLowerCase();
+      if (key.length === 1 && /^[a-z]$/.test(key)) {
+        const healthBeforeUse = game.player.health;
+        const usedItem = useInventoryItem(game.player, game.inventory, key);
+        if (usedItem) {
+          event.preventDefault();
+          const healthRestored = game.player.health - healthBeforeUse;
+          log.add(
+            `You use a ${usedItem.name} and recover ${healthRestored} HP`,
+            game.turn,
+          );
+          inventoryOpen = false;
+          renderGame();
+        }
+      }
+      return;
+    }
+
+    if (event.key.toLowerCase() === "i") {
+      event.preventDefault();
+      inventoryOpen = true;
+      renderer.showInventoryScreen(game.player, game.turn, game.inventory);
+      return;
+    }
+
     const direction = getDirection(event.key);
 
-    if (!direction || !game) {
+    if (!direction) {
       return;
     }
 
@@ -77,8 +125,14 @@ function start(target: HTMLElement | string): void {
     const result = movePlayer(game.player, game.map, direction, game.creatures);
     game.player = result.player;
     game.creatures = result.creatures;
+    const pickup = pickUpItemsAtPosition(game.player, game.groundItems);
+    game.groundItems = pickup.remainingItems;
+    game.inventory.push(...pickup.pickedUp);
     game.turn += 1;
     log.advanceToTurn(game.turn);
+    for (const item of pickup.pickedUp) {
+      log.add(`Picked up ${item.name}`, game.turn);
+    }
     if (result.combatDamage) {
       const {
         creatureName,
@@ -87,11 +141,11 @@ function start(target: HTMLElement | string): void {
         creatureDied,
       } = result.combatDamage;
       log.add(
-        `You take ${damageToPlayer} damage, ${creatureName} takes ${damageToCreature} damage.`,
+        `You take ${damageToPlayer} damage, ${creatureName} takes ${damageToCreature} damage`,
         game.turn,
       );
       if (creatureDied) {
-        log.add(`The ${creatureName} dies.`, game.turn);
+        log.add(`The ${creatureName} dies`, game.turn);
       }
     }
     renderGame();

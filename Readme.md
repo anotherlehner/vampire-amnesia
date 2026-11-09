@@ -31,7 +31,11 @@ over HTTP after building; browsers may restrict local file access.
 
 ## Controls
 
-Focus the game display and use the arrow keys to move. The world is a 100x100
+Focus the game display and use the arrow keys to move. Press `i` to open the
+inventory and `Esc` to return to the game. Health potions are picked up
+automatically when you walk over them. Inventory items are listed alphabetically
+with letter shortcuts; press an item's letter to use it. Health potions restore
+10 HP, up to the player's maximum. The world is a 100x100
 map with a wall boundary and sparse, randomly placed `#` obstacles. The player
 cannot walk through walls or obstacles. The interface uses a 60x40 character
 grid: a status row at the top, a 60x35 play area that scrolls across the world,

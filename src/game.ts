@@ -38,6 +38,24 @@ export interface Player {
   maxHealth: number;
 }
 
+export interface BaseItem {
+  name: string;
+  glyph: string;
+  x: number;
+  y: number;
+}
+
+export interface HealthPotion extends BaseItem {
+  type: "health-potion";
+}
+
+export interface InventoryEntry {
+  key: string;
+  name: string;
+  count: number;
+  item: BaseItem;
+}
+
 export interface Creature {
   x: number;
   y: number;
@@ -130,6 +148,64 @@ export function createPlayer(map: GameMap): Player {
     health: 30,
     maxHealth: 30,
   };
+}
+
+export function createHealthPotion(x: number, y: number): HealthPotion {
+  return {
+    type: "health-potion",
+    name: "health potion",
+    glyph: "!",
+    x,
+    y,
+  };
+}
+
+export function pickUpItemsAtPosition(
+  player: Player,
+  groundItems: BaseItem[],
+): { pickedUp: BaseItem[]; remainingItems: BaseItem[] } {
+  const pickedUp = groundItems.filter(
+    (item) => item.x === player.x && item.y === player.y,
+  );
+  const remainingItems = groundItems.filter(
+    (item) => item.x !== player.x || item.y !== player.y,
+  );
+  return { pickedUp, remainingItems };
+}
+
+export function getInventoryEntries(inventory: BaseItem[]): InventoryEntry[] {
+  const groupedItems = new Map<string, BaseItem[]>();
+  for (const item of inventory) {
+    const items = groupedItems.get(item.name) ?? [];
+    items.push(item);
+    groupedItems.set(item.name, items);
+  }
+
+  return [...groupedItems.entries()]
+    .sort(([firstName], [secondName]) => firstName.localeCompare(secondName))
+    .map(([name, items], index) => ({
+      key: String.fromCharCode("a".charCodeAt(0) + index),
+      name,
+      count: items.length,
+      item: items[0],
+    }));
+}
+
+export function useInventoryItem(
+  player: Player,
+  inventory: BaseItem[],
+  key: string,
+): BaseItem | null {
+  const entry = getInventoryEntries(inventory).find(
+    (candidate) => candidate.key === key.toLowerCase(),
+  );
+  if (!entry || !("type" in entry.item) || entry.item.type !== "health-potion") {
+    return null;
+  }
+
+  player.health = Math.min(player.health + 10, player.maxHealth);
+  inventory.splice(inventory.indexOf(entry.item), 1);
+  return entry.item;
 }
 
 export function createDummy(map: GameMap, player: Player): Creature {

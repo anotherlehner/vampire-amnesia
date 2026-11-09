@@ -1,15 +1,19 @@
 import { describe, expect, it } from "vitest";
 import {
   createPlayer,
+  createHealthPotion,
   createRoomMap,
   createDummy,
   Creature,
   FLOOR,
+  getInventoryEntries,
   getViewportOffset,
   LOW_GRASS,
   MAP_HEIGHT,
   MAP_WIDTH,
   movePlayer,
+  pickUpItemsAtPosition,
+  useInventoryItem,
   SHRUB,
   SMALL_TREE,
   TALL_GRASS,
@@ -107,6 +111,71 @@ describe("createPlayer", () => {
       health: 30,
       maxHealth: 30,
     });
+  });
+});
+
+describe("items", () => {
+  it("creates health potions and picks up items on the player's cell", () => {
+    const player = createPlayer(createRoomMap());
+    const potion = createHealthPotion(player.x + 1, player.y);
+    const otherPotion = createHealthPotion(player.x + 2, player.y);
+
+    expect(potion).toMatchObject({
+      type: "health-potion",
+      name: "health potion",
+      glyph: "!",
+      x: player.x + 1,
+      y: player.y,
+    });
+    expect(pickUpItemsAtPosition(player, [potion, otherPotion])).toEqual({
+      pickedUp: [],
+      remainingItems: [potion, otherPotion],
+    });
+    player.x += 1;
+    expect(pickUpItemsAtPosition(player, [potion, otherPotion])).toEqual({
+      pickedUp: [potion],
+      remainingItems: [otherPotion],
+    });
+  });
+
+  it("sorts and counts inventory items, then uses one by its letter key", () => {
+    const player = createPlayer(createRoomMap());
+    player.health = 12;
+    const potions = [
+      createHealthPotion(1, 1),
+      createHealthPotion(2, 2),
+      createHealthPotion(3, 3),
+    ];
+    const inventory = [
+      { name: "zinc key", glyph: "?", x: 0, y: 0 },
+      ...potions,
+      { name: "antidote", glyph: "!", x: 0, y: 0 },
+    ];
+
+    expect(getInventoryEntries(inventory).map(({ key, name, count }) => ({
+      key,
+      name,
+      count,
+    }))).toEqual([
+      { key: "a", name: "antidote", count: 1 },
+      { key: "b", name: "health potion", count: 3 },
+      { key: "c", name: "zinc key", count: 1 },
+    ]);
+    expect(useInventoryItem(player, inventory, "b")).toBe(potions[0]);
+    expect(player.health).toBe(22);
+    expect(inventory).toHaveLength(4);
+    expect(getInventoryEntries(inventory)[1].count).toBe(2);
+  });
+
+  it("does not heal above maximum health or use an invalid key", () => {
+    const player = createPlayer(createRoomMap());
+    const potion = createHealthPotion(1, 1);
+    const inventory = [potion];
+
+    expect(useInventoryItem(player, inventory, "a")).toBe(potion);
+    expect(player.health).toBe(player.maxHealth);
+    expect(inventory).toEqual([]);
+    expect(useInventoryItem(player, inventory, "a")).toBeNull();
   });
 });
 

@@ -1,9 +1,11 @@
 import * as ROT from "rot-js";
 import {
+  BaseItem,
   Creature,
   blocksMovementOrVision,
   FLOOR,
   GameMap,
+  getInventoryEntries,
   getViewportOffset,
   LOW_GRASS,
   MapCell,
@@ -54,6 +56,7 @@ export interface GameRenderState {
   map: GameMap;
   player: Player;
   creatures: Creature[];
+  groundItems?: BaseItem[];
   turn: number;
   logMessages: LogMessage[];
 }
@@ -62,6 +65,11 @@ export interface GameRenderer {
   canvas: HTMLElement;
   render: (state: GameRenderState) => void;
   showWelcomeScreen: () => void;
+  showInventoryScreen: (
+    player: Player,
+    turn: number,
+    items: BaseItem[],
+  ) => void;
 }
 
 export type CellVisibility = "visible" | "explored" | "unseen";
@@ -114,6 +122,8 @@ export function createRenderer(target: HTMLElement | string): GameRenderer {
     canvas,
     render: (state) => drawGame(display, state, exploredCells),
     showWelcomeScreen: () => drawWelcomeScreen(display),
+    showInventoryScreen: (player, turn, items) =>
+      drawInventoryScreen(display, player, turn, items),
   };
 }
 
@@ -126,12 +136,41 @@ export function drawWelcomeScreen(display: GameDisplay): void {
   drawCenteredRow(display, 24, "Press 1 or 2 to begin", WHITE);
 }
 
+export function drawInventoryScreen(
+  display: GameDisplay,
+  player: Player,
+  turn: number,
+  items: BaseItem[],
+): void {
+  clearScreen(display);
+  drawRow(
+    display,
+    0,
+    `TICK: ${String(turn).padEnd(10)}          HP: ${player.health}/${player.maxHealth}`,
+    BLACK,
+    WHITE,
+  );
+  drawRow(display, 1, "Inventory", WHITE, BLACK);
+  drawRow(display, 2, "=".repeat(VIEWPORT_WIDTH), WHITE, BLACK);
+
+  getInventoryEntries(items).forEach((entry, index) => {
+    drawRow(
+      display,
+      index + 3,
+      `(${entry.key}) ${entry.name} x${entry.count}`,
+      WHITE,
+      BLACK,
+    );
+  });
+}
+
 export function drawGame(
   display: GameDisplay,
   state: GameRenderState,
   exploredCells: Set<number> = new Set<number>(),
 ): void {
   const { map, player, creatures, turn, logMessages } = state;
+  const groundItems = state.groundItems ?? [];
   const visibleCells = new Set<number>();
   const fov = new ROT.FOV.PreciseShadowcasting((x, y) => {
     if (x < 0 || x >= map.width || y < 0 || y >= map.height) {
@@ -197,6 +236,20 @@ export function drawGame(
         WHITE,
         BLACK,
       );
+    }
+  }
+
+  for (const item of groundItems) {
+    const screenX = item.x - viewport.x;
+    const screenY = item.y - viewport.y;
+    if (
+      screenX >= 0 &&
+      screenX < VIEWPORT_WIDTH &&
+      screenY >= 0 &&
+      screenY < VIEWPORT_HEIGHT &&
+      visibleCells.has(item.y * map.width + item.x)
+    ) {
+      display.draw(screenX, screenY + PLAY_AREA_TOP, item.glyph, "#ffd54f", BLACK);
     }
   }
 

@@ -11,6 +11,7 @@ import {
   WALL,
 } from "../src/game";
 import {
+  drawInventoryScreen,
   drawGame,
   drawWelcomeScreen,
   FIELD_OF_VIEW_RADIUS,
@@ -57,6 +58,35 @@ describe("drawGame", () => {
     expect(renderedText).toContain("Press 1 or 2 to begin");
   });
 
+  it("lists inventory items and gives the return control", () => {
+    const display = new RecordingDisplay();
+    const player = createPlayer(createRoomMap());
+    player.health = 20;
+    drawInventoryScreen(
+      display,
+      player,
+      42,
+      [
+        { name: "health potion", glyph: "!", x: 1, y: 1 },
+        { name: "health potion", glyph: "!", x: 2, y: 2 },
+      ],
+    );
+    const rowText = (y: number): string =>
+      [...new Map(
+        display.calls
+          .filter((call) => call.y === y)
+          .map(({ x, glyph }) => [x, glyph]),
+      ).entries()]
+        .sort(([firstX], [secondX]) => firstX - secondX)
+        .map(([, glyph]) => glyph)
+        .join("");
+    expect(rowText(0)).toContain("TICK: 42");
+    expect(rowText(0)).toContain("HP: 20/30");
+    expect(rowText(1).trimEnd()).toBe("Inventory");
+    expect(rowText(2)).toBe("=".repeat(VIEWPORT_WIDTH));
+    expect(rowText(3).trimEnd()).toBe("(a) health potion x2");
+  });
+
   it("draws the HUD, terrain, player, and four log rows", () => {
     const display = new RecordingDisplay();
     const map = createRoomMap(6, 6, () => 0.25);
@@ -66,6 +96,7 @@ describe("drawGame", () => {
       map,
       player,
       creatures: [{ x: 1, y: 1, glyph: "d", name: "dummy", health: 10 }],
+      groundItems: [{ name: "health potion", glyph: "!", x: 4, y: 3 }],
       turn: 1,
       logMessages: [{ text: "Welcome", turn: 1 }],
     });
@@ -93,6 +124,13 @@ describe("drawGame", () => {
         ({ glyph, foreground }) => glyph === "d" && foreground === "#ffffff",
       ),
     ).toBe(true);
+    expect(display.calls).toContainEqual({
+      x: 4,
+      y: 4,
+      glyph: "!",
+      foreground: "#ffd54f",
+      background: "#000000",
+    });
     expect(
       display.calls.some(
         ({ y, glyph }) => y === VIEWPORT_HEIGHT + 2 && glyph === "W",
