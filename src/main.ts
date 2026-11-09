@@ -112,7 +112,7 @@ function drawGame(display: ROT.Display, map: GameMap, player: Player): void {
     WHITE,
     BLACK,
   );
-  drawRow(display, SEPARATOR_ROW, "-".repeat(VIEWPORT_WIDTH), WHITE, BLACK);
+  drawRow(display, SEPARATOR_ROW, "=".repeat(VIEWPORT_WIDTH), WHITE, BLACK);
   LOG_LINES.forEach((line, index) => {
     drawRow(display, LOG_START_ROW + index, line, WHITE, BLACK);
   });
