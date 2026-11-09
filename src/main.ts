@@ -62,7 +62,8 @@ function start(target: HTMLElement | string): void {
 
   const map = createRoomMap();
   let player = createPlayer(map);
-  drawGame(display, map, player);
+  let turn = 1;
+  drawGame(display, map, player, turn);
 
   canvas.addEventListener("keydown", (event: KeyboardEvent) => {
     const direction = getDirection(event.key);
@@ -73,7 +74,8 @@ function start(target: HTMLElement | string): void {
 
     event.preventDefault();
     player = movePlayer(player, map, direction);
-    drawGame(display, map, player);
+    turn += 1;
+    drawGame(display, map, player, turn);
   });
   canvas.focus();
 }
@@ -93,8 +95,19 @@ function getDirection(key: string): Direction | null {
   }
 }
 
-function drawGame(display: ROT.Display, map: GameMap, player: Player): void {
-  drawRow(display, 0, "CLOCK: --:--          HP: --", BLACK, WHITE);
+function drawGame(
+  display: ROT.Display,
+  map: GameMap,
+  player: Player,
+  turn: number,
+): void {
+  drawRow(
+    display,
+    0,
+    `TICK: ${String(turn).padEnd(10)}          HP: --`,
+    BLACK,
+    WHITE,
+  );
 
   const viewport = getViewportOffset(map, player);
   for (let x = 0; x < VIEWPORT_WIDTH; x += 1) {
