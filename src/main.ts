@@ -2,14 +2,25 @@ import {
   createPlayer,
   createRoomMap,
   createDummy,
+  Creature,
   Direction,
+  GameMap,
   movePlayer,
+  Player,
 } from "./game";
 import { createRenderer, LOG_LINE_COUNT } from "./renderer";
 import { MessageLog } from "./messageLog";
+import { createCellularMap } from "./map";
 
 interface VampireAmnesia {
   start: (target: HTMLElement | string) => void;
+}
+
+interface GameState {
+  map: GameMap;
+  player: Player;
+  creatures: Creature[];
+  turn: number;
 }
 
 declare global {
@@ -20,34 +31,54 @@ declare global {
 
 function start(target: HTMLElement | string): void {
   const renderer = createRenderer(target);
-  const map = createRoomMap();
-  let player = createPlayer(map);
-  let creatures = [createDummy(map, player)];
-  let turn = 1;
   const log = new MessageLog();
-  log.add("Welcome to Vampire Amnesia", turn);
-  const render = (): void =>
-    renderer.render({
-      map,
-      player,
-      creatures,
-      turn,
-      logMessages: log.getVisibleMessages(turn, LOG_LINE_COUNT),
-    });
-  render();
+  let game: GameState | undefined;
 
+  const renderGame = (): void => {
+    if (!game) {
+      return;
+    }
+    renderer.render({
+      ...game,
+      logMessages: log.getVisibleMessages(game.turn, LOG_LINE_COUNT),
+    });
+  };
+
+  renderer.showWelcomeScreen();
+  let gameStarted = false;
   renderer.canvas.addEventListener("keydown", (event: KeyboardEvent) => {
+    if (!gameStarted) {
+      const map = getSelectedMap(event.key);
+      if (!map) {
+        return;
+      }
+
+      event.preventDefault();
+      const player = createPlayer(map);
+      game = {
+        map,
+        player,
+        creatures: [createDummy(map, player)],
+        turn: 1,
+      };
+      gameStarted = true;
+      log.add("Welcome to Vampire Amnesia", game.turn);
+      renderGame();
+      return;
+    }
+
     const direction = getDirection(event.key);
 
-    if (!direction) {
+    if (!direction || !game) {
       return;
     }
 
     event.preventDefault();
-    const result = movePlayer(player, map, direction, creatures);
-    ({ player, creatures } = result);
-    turn += 1;
-    log.advanceToTurn(turn);
+    const result = movePlayer(game.player, game.map, direction, game.creatures);
+    game.player = result.player;
+    game.creatures = result.creatures;
+    game.turn += 1;
+    log.advanceToTurn(game.turn);
     if (result.combatDamage) {
       const {
         creatureName,
@@ -57,15 +88,26 @@ function start(target: HTMLElement | string): void {
       } = result.combatDamage;
       log.add(
         `You take ${damageToPlayer} damage, ${creatureName} takes ${damageToCreature} damage.`,
-        turn,
+        game.turn,
       );
       if (creatureDied) {
-        log.add(`The ${creatureName} dies.`, turn);
+        log.add(`The ${creatureName} dies.`, game.turn);
       }
     }
-    render();
+    renderGame();
   });
   renderer.canvas.focus();
+}
+
+function getSelectedMap(key: string): GameMap | null {
+  switch (key) {
+    case "1":
+      return createRoomMap();
+    case "2":
+      return createCellularMap();
+    default:
+      return null;
+  }
 }
 
 function getDirection(key: string): Direction | null {

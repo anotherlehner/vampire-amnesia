@@ -12,6 +12,7 @@ import {
 } from "../src/game";
 import {
   drawGame,
+  drawWelcomeScreen,
   FIELD_OF_VIEW_RADIUS,
   GameDisplay,
   LOG_LINE_COUNT,
@@ -40,6 +41,22 @@ class RecordingDisplay implements GameDisplay {
 }
 
 describe("drawGame", () => {
+  it("shows the welcome message and both map options on one screen", () => {
+    const display = new RecordingDisplay();
+    drawWelcomeScreen(display);
+
+    const renderedText = display.calls
+      .filter(({ y }) => [13, 17, 19, 21, 24].includes(y))
+      .map(({ glyph }) => glyph)
+      .join("");
+
+    expect(renderedText).toContain("WELCOME TO VAMPIRE AMNESIA");
+    expect(renderedText).toContain("Choose a map:");
+    expect(renderedText).toContain("1) Test using the single room");
+    expect(renderedText).toContain("2) Cellular map");
+    expect(renderedText).toContain("Press 1 or 2 to begin");
+  });
+
   it("draws the HUD, terrain, player, and four log rows", () => {
     const display = new RecordingDisplay();
     const map = createRoomMap(6, 6, () => 0.25);

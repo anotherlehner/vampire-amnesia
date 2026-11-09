@@ -25,7 +25,7 @@ const PLAY_AREA_TOP = 1;
 const SEPARATOR_ROW = PLAY_AREA_TOP + VIEWPORT_HEIGHT;
 const LOG_START_ROW = SEPARATOR_ROW + 1;
 export const LOG_LINE_COUNT = 4;
-export const FIELD_OF_VIEW_RADIUS = 6;
+export const FIELD_OF_VIEW_RADIUS = 20;
 const DISPLAY_HEIGHT = LOG_START_ROW + LOG_LINE_COUNT;
 
 const TILE_APPEARANCE: Record<
@@ -61,6 +61,7 @@ export interface GameRenderState {
 export interface GameRenderer {
   canvas: HTMLElement;
   render: (state: GameRenderState) => void;
+  showWelcomeScreen: () => void;
 }
 
 export type CellVisibility = "visible" | "explored" | "unseen";
@@ -112,7 +113,17 @@ export function createRenderer(target: HTMLElement | string): GameRenderer {
   return {
     canvas,
     render: (state) => drawGame(display, state, exploredCells),
+    showWelcomeScreen: () => drawWelcomeScreen(display),
   };
+}
+
+export function drawWelcomeScreen(display: GameDisplay): void {
+  clearScreen(display);
+  drawCenteredRow(display, 13, "WELCOME TO VAMPIRE AMNESIA", WHITE);
+  drawCenteredRow(display, 17, "Choose a map:", WHITE);
+  drawCenteredRow(display, 19, "1) Test using the single room", WHITE);
+  drawCenteredRow(display, 21, "2) Cellular map", WHITE);
+  drawCenteredRow(display, 24, "Press 1 or 2 to begin", WHITE);
 }
 
 export function drawGame(
@@ -148,20 +159,17 @@ export function drawGame(
       const mapX = viewport.x + x;
       const mapY = viewport.y + y;
       const cell = map.cells[mapX]?.[mapY];
-      const visibility =
-        cell === undefined
-          ? "unseen"
-          : getCellVisibility(visibleCells, exploredCells, map.width, mapX, mapY);
-      const appearance =
-        visibility === "unseen" || cell === undefined
-          ? { glyph: " ", foreground: BLACK }
-          : {
-              glyph: TILE_APPEARANCE[cell].glyph,
-              foreground:
-                visibility === "visible"
-                  ? TILE_APPEARANCE[cell].foreground
-                  : darkenColor(TILE_APPEARANCE[cell].foreground),
-            };
+      let visibility: CellVisibility = "unseen";
+      if (cell !== undefined) {
+        visibility = getCellVisibility(
+          visibleCells,
+          exploredCells,
+          map.width,
+          mapX,
+          mapY,
+        );
+      }
+      const appearance = getTileAppearance(cell, visibility);
       display.draw(
         x,
         y + PLAY_AREA_TOP,
@@ -213,6 +221,24 @@ export function drawGame(
   }
 }
 
+function getTileAppearance(
+  cell: MapCell | undefined,
+  visibility: CellVisibility,
+): { glyph: string; foreground: string } {
+  if (cell === undefined || visibility === "unseen") {
+    return { glyph: " ", foreground: BLACK };
+  }
+
+  const appearance = TILE_APPEARANCE[cell];
+  if (visibility === "visible") {
+    return appearance;
+  }
+  return {
+    glyph: appearance.glyph,
+    foreground: darkenColor(appearance.foreground),
+  };
+}
+
 function darkenColor(color: string): string {
   const channels = [1, 3, 5].map((offset) =>
     Math.floor(Number.parseInt(color.slice(offset, offset + 2), 16) * 0.4)
@@ -231,5 +257,23 @@ function drawRow(
 ): void {
   for (let x = 0; x < VIEWPORT_WIDTH; x += 1) {
     display.draw(x, y, text[x] ?? " ", foreground, background);
+  }
+}
+
+function clearScreen(display: GameDisplay): void {
+  for (let y = 0; y < DISPLAY_HEIGHT; y += 1) {
+    drawRow(display, y, "", WHITE, BLACK);
+  }
+}
+
+function drawCenteredRow(
+  display: GameDisplay,
+  y: number,
+  text: string,
+  foreground: string,
+): void {
+  const x = Math.max(Math.floor((VIEWPORT_WIDTH - text.length) / 2), 0);
+  for (let index = 0; index < text.length && x + index < VIEWPORT_WIDTH; index += 1) {
+    display.draw(x + index, y, text[index], foreground, BLACK);
   }
 }
