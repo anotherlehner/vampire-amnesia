@@ -2,13 +2,20 @@ import { describe, expect, it } from "vitest";
 import {
   createPlayer,
   createRoomMap,
+  FLOOR,
   LOW_GRASS,
+  SMALL_TREE,
   TALL_GRASS,
   VIEWPORT_HEIGHT,
   VIEWPORT_WIDTH,
   WALL,
 } from "../src/game";
-import { drawGame, GameDisplay, LOG_LINE_COUNT } from "../src/renderer";
+import {
+  drawGame,
+  FIELD_OF_VIEW_RADIUS,
+  GameDisplay,
+  LOG_LINE_COUNT,
+} from "../src/renderer";
 
 interface DrawCall {
   x: number;
@@ -131,5 +138,124 @@ describe("drawGame", () => {
           foreground === "#a0a0a0",
       ),
     ).toBe(true);
+  });
+
+  it("shows current, explored, and unseen cells distinctly", () => {
+    const display = new RecordingDisplay();
+    const exploredCells = new Set<number>();
+    const map = createRoomMap(80, 50, () => 0.25);
+    const player = createPlayer(map);
+    player.x = 20;
+    player.y = 20;
+    const state = {
+      map,
+      player,
+      creatures: [],
+      turn: 1,
+      logMessages: [],
+    };
+
+    expect(FIELD_OF_VIEW_RADIUS).toBe(20);
+    drawGame(display, state, exploredCells);
+    player.x = 50;
+    state.turn += 1;
+    display.calls = [];
+    drawGame(display, state, exploredCells);
+
+    expect(
+      display.calls.find(({ x, y }) => x === 0 && y === 18),
+    ).toEqual({
+      x: 0,
+      y: 18,
+      glyph: ".",
+      foreground: "#241914",
+      background: "#000000",
+    });
+    expect(
+      display.calls.find(({ x, y }) => x === 55 && y === 18),
+    ).toEqual({
+      x: 55,
+      y: 18,
+      glyph: " ",
+      foreground: "#000000",
+      background: "#000000",
+    });
+    expect(
+      display.calls.find(({ x, y }) => x === 29 && y === 18),
+    ).toEqual({
+      x: 29,
+      y: 18,
+      glyph: ".",
+      foreground: "#5c4033",
+      background: "#000000",
+    });
+  });
+
+  it("shows blocking walls and hides cells behind them", () => {
+    const display = new RecordingDisplay();
+    const map = createRoomMap(60, 40, () => 0.25);
+    const player = createPlayer(map);
+    player.x = 20;
+    player.y = 20;
+    for (let y = 0; y < map.height; y += 1) {
+      map.cells[23][y] = WALL;
+    }
+
+    drawGame(display, {
+      map,
+      player,
+      creatures: [],
+      turn: 1,
+      logMessages: [],
+    });
+
+    expect(display.calls.find(({ x, y }) => x === 23 && y === 18)).toEqual({
+      x: 23,
+      y: 18,
+      glyph: "#",
+      foreground: "#808080",
+      background: "#000000",
+    });
+    expect(display.calls.find(({ x, y }) => x === 24 && y === 18)).toEqual({
+      x: 24,
+      y: 18,
+      glyph: " ",
+      foreground: "#000000",
+      background: "#000000",
+    });
+  });
+
+  it("shows blocking trees and hides cells behind them", () => {
+    const display = new RecordingDisplay();
+    const map = createRoomMap(60, 40, () => 0.25);
+    const player = createPlayer(map);
+    player.x = 20;
+    player.y = 20;
+    for (let y = 1; y < map.height - 1; y += 1) {
+      map.cells[23][y] = SMALL_TREE;
+    }
+
+    drawGame(display, {
+      map,
+      player,
+      creatures: [],
+      turn: 1,
+      logMessages: [],
+    });
+
+    expect(display.calls.find(({ x, y }) => x === 23 && y === 18)).toEqual({
+      x: 23,
+      y: 18,
+      glyph: "T",
+      foreground: "#1b5e20",
+      background: "#000000",
+    });
+    expect(display.calls.find(({ x, y }) => x === 24 && y === 18)).toEqual({
+      x: 24,
+      y: 18,
+      glyph: " ",
+      foreground: "#000000",
+      background: "#000000",
+    });
   });
 });

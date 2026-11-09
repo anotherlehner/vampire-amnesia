@@ -194,16 +194,19 @@ describe("movePlayer", () => {
     expect(movePlayer(player, map, "up").player).toBe(player);
   });
 
-  it("allows movement through grass and shrubs", () => {
+  it("allows movement through grass and shrubs but not trees", () => {
     const map = createRoomMap(MAP_WIDTH, MAP_HEIGHT, () => 0.25);
     const player = createPlayer(map);
 
-    for (const terrain of [LOW_GRASS, TALL_GRASS, SHRUB, SMALL_TREE] as const) {
+    for (const terrain of [LOW_GRASS, TALL_GRASS, SHRUB] as const) {
       map.cells[player.x + 1][player.y] = terrain;
       expect(movePlayer(player, map, "right")).toMatchObject({
         player: { x: player.x + 1, y: player.y },
       });
     }
+
+    map.cells[player.x + 1][player.y] = SMALL_TREE;
+    expect(movePlayer(player, map, "right").player).toBe(player);
   });
 
   it("damages the player and creature when bumping into a creature", () => {

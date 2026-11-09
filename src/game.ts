@@ -61,6 +61,10 @@ export interface PlayerTurnResult {
 
 export type Direction = "up" | "down" | "left" | "right";
 
+export function blocksMovementOrVision(cell: MapCell): boolean {
+  return cell === WALL || cell === SMALL_TREE;
+}
+
 export function createRoomMap(
   width = MAP_WIDTH,
   height = MAP_HEIGHT,
@@ -134,7 +138,7 @@ export function createDummy(map: GameMap, player: Player): Creature {
       for (let y = 1; y < map.height - 1; y += 1) {
         if (
           Math.abs(x - player.x) + Math.abs(y - player.y) === distance &&
-          map.cells[x][y] !== WALL
+          !blocksMovementOrVision(map.cells[x][y])
         ) {
           return { x, y, glyph: "d", name: "dummy", health: 10 };
         }
@@ -179,7 +183,7 @@ export function movePlayer(
     nextPosition.x >= map.width ||
     nextPosition.y < 0 ||
     nextPosition.y >= map.height ||
-    map.cells[nextPosition.x][nextPosition.y] === WALL
+    blocksMovementOrVision(map.cells[nextPosition.x][nextPosition.y])
   ) {
     return { player, creatures };
   }

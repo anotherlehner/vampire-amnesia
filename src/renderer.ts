@@ -1,6 +1,7 @@
 import * as ROT from "rot-js";
 import {
   Creature,
+  blocksMovementOrVision,
   FLOOR,
   GameMap,
   getViewportOffset,
@@ -24,6 +25,7 @@ const PLAY_AREA_TOP = 1;
 const SEPARATOR_ROW = PLAY_AREA_TOP + VIEWPORT_HEIGHT;
 const LOG_START_ROW = SEPARATOR_ROW + 1;
 export const LOG_LINE_COUNT = 4;
+export const FIELD_OF_VIEW_RADIUS = 6;
 const DISPLAY_HEIGHT = LOG_START_ROW + LOG_LINE_COUNT;
 
 const TILE_APPEARANCE: Record<
@@ -61,6 +63,25 @@ export interface GameRenderer {
   render: (state: GameRenderState) => void;
 }
 
+export type CellVisibility = "visible" | "explored" | "unseen";
+
+export function getCellVisibility(
+  visibleCells: ReadonlySet<number>,
+  exploredCells: ReadonlySet<number>,
+  mapWidth: number,
+  x: number,
+  y: number,
+): CellVisibility {
+  const index = y * mapWidth + x;
+  if (visibleCells.has(index)) {
+    return "visible";
+  }
+  if (exploredCells.has(index)) {
+    return "explored";
+  }
+  return "unseen";
+}
+
 export function createRenderer(target: HTMLElement | string): GameRenderer {
   const container =
     typeof target === "string"
@@ -87,14 +108,32 @@ export function createRenderer(target: HTMLElement | string): GameRenderer {
   canvas.tabIndex = 0;
   container.appendChild(canvas);
 
+  const exploredCells = new Set<number>();
   return {
     canvas,
-    render: (state) => drawGame(display, state),
+    render: (state) => drawGame(display, state, exploredCells),
   };
 }
 
-export function drawGame(display: GameDisplay, state: GameRenderState): void {
+export function drawGame(
+  display: GameDisplay,
+  state: GameRenderState,
+  exploredCells: Set<number> = new Set<number>(),
+): void {
   const { map, player, creatures, turn, logMessages } = state;
+  const visibleCells = new Set<number>();
+  const fov = new ROT.FOV.PreciseShadowcasting((x, y) => {
+    if (x < 0 || x >= map.width || y < 0 || y >= map.height) {
+      return false;
+    }
+    return !blocksMovementOrVision(map.cells[x][y]);
+  });
+  fov.compute(player.x, player.y, FIELD_OF_VIEW_RADIUS, (x, y) => {
+    const index = y * map.width + x;
+    visibleCells.add(index);
+    exploredCells.add(index);
+  });
+
   drawRow(
     display,
     0,
@@ -106,11 +145,23 @@ export function drawGame(display: GameDisplay, state: GameRenderState): void {
   const viewport = getViewportOffset(map, player);
   for (let x = 0; x < VIEWPORT_WIDTH; x += 1) {
     for (let y = 0; y < VIEWPORT_HEIGHT; y += 1) {
-      const cell = map.cells[viewport.x + x]?.[viewport.y + y];
-      const appearance =
+      const mapX = viewport.x + x;
+      const mapY = viewport.y + y;
+      const cell = map.cells[mapX]?.[mapY];
+      const visibility =
         cell === undefined
-          ? { glyph: " ", foreground: WHITE }
-          : TILE_APPEARANCE[cell];
+          ? "unseen"
+          : getCellVisibility(visibleCells, exploredCells, map.width, mapX, mapY);
+      const appearance =
+        visibility === "unseen" || cell === undefined
+          ? { glyph: " ", foreground: BLACK }
+          : {
+              glyph: TILE_APPEARANCE[cell].glyph,
+              foreground:
+                visibility === "visible"
+                  ? TILE_APPEARANCE[cell].foreground
+                  : darkenColor(TILE_APPEARANCE[cell].foreground),
+            };
       display.draw(
         x,
         y + PLAY_AREA_TOP,
@@ -128,7 +179,8 @@ export function drawGame(display: GameDisplay, state: GameRenderState): void {
       screenX >= 0 &&
       screenX < VIEWPORT_WIDTH &&
       screenY >= 0 &&
-      screenY < VIEWPORT_HEIGHT
+      screenY < VIEWPORT_HEIGHT &&
+      visibleCells.has(creature.y * map.width + creature.x)
     ) {
       display.draw(
         screenX,
@@ -159,6 +211,15 @@ export function drawGame(display: GameDisplay, state: GameRenderState): void {
       BLACK,
     );
   }
+}
+
+function darkenColor(color: string): string {
+  const channels = [1, 3, 5].map((offset) =>
+    Math.floor(Number.parseInt(color.slice(offset, offset + 2), 16) * 0.4)
+      .toString(16)
+      .padStart(2, "0"),
+  );
+  return `#${channels.join("")}`;
 }
 
 function drawRow(
