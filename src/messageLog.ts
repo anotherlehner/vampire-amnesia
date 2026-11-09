@@ -11,24 +11,29 @@ export const LOG_MESSAGE_COLORS = {
   dimmest: "#606060",
 } as const;
 
-export function addLogMessage(
-  messages: LogMessage[],
-  text: string,
-  turn: number,
-): LogMessage[] {
-  console.log(text);
-  return [...messages, { text, turn }];
+function isActiveMessage(message: LogMessage, currentTurn: number): boolean {
+  const age = currentTurn - message.turn + 1;
+  return age > 0 && age < MESSAGE_EXPIRATION_TURNS;
 }
 
-export function getActiveLogMessages(
-  messages: LogMessage[],
-  currentTurn: number,
-): LogMessage[] {
-  return messages.filter(
-    (message) =>
-      currentTurn >= message.turn &&
-      currentTurn - message.turn + 1 < MESSAGE_EXPIRATION_TURNS,
-  );
+export class MessageLog {
+  private messages: LogMessage[] = [];
+
+  add(text: string, turn: number): void {
+    console.log(`GAME_LOG: ${new Date().toISOString()} [TICK ${turn}] ${text}`);
+    this.messages.push({ text, turn });
+  }
+
+  advanceToTurn(currentTurn: number): void {
+    this.messages = this.messages.filter((message) =>
+      isActiveMessage(message, currentTurn),
+    );
+  }
+
+  getVisibleMessages(currentTurn: number, limit: number): LogMessage[] {
+    this.advanceToTurn(currentTurn);
+    return this.messages.slice(-limit).reverse();
+  }
 }
 
 export function getLogMessageColor(
@@ -43,12 +48,4 @@ export function getLogMessageColor(
     return LOG_MESSAGE_COLORS.dim;
   }
   return LOG_MESSAGE_COLORS.dimmest;
-}
-
-export function getVisibleLogMessages(
-  messages: LogMessage[],
-  currentTurn: number,
-  limit: number,
-): LogMessage[] {
-  return getActiveLogMessages(messages, currentTurn).slice(-limit).reverse();
 }
