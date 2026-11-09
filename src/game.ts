@@ -42,12 +42,21 @@ export interface Creature {
   x: number;
   y: number;
   glyph: string;
+  name: string;
   health: number;
+}
+
+export interface CombatDamage {
+  creatureName: string;
+  damageToCreature: number;
+  damageToPlayer: number;
+  creatureDied: boolean;
 }
 
 export interface PlayerTurnResult {
   player: Player;
   creatures: Creature[];
+  combatDamage?: CombatDamage;
 }
 
 export type Direction = "up" | "down" | "left" | "right";
@@ -127,7 +136,7 @@ export function createDummy(map: GameMap, player: Player): Creature {
           Math.abs(x - player.x) + Math.abs(y - player.y) === distance &&
           map.cells[x][y] !== WALL
         ) {
-          return { x, y, glyph: "d", health: 10 };
+          return { x, y, glyph: "d", name: "dummy", health: 10 };
         }
       }
     }
@@ -180,17 +189,25 @@ export function movePlayer(
       creature.x === nextPosition.x && creature.y === nextPosition.y,
   );
   if (targetCreature) {
+    const damageToCreature = Math.min(5, targetCreature.health);
+    const damageToPlayer = Math.min(1, player.health);
     const updatedCreatures = creatures
       .map((creature) =>
         creature === targetCreature
-          ? { ...creature, health: creature.health - 5 }
+          ? { ...creature, health: creature.health - damageToCreature }
           : creature,
       )
       .filter((creature) => creature.health > 0);
 
     return {
-      player: { ...player, health: Math.max(player.health - 1, 0) },
+      player: { ...player, health: player.health - damageToPlayer },
       creatures: updatedCreatures,
+      combatDamage: {
+        creatureName: targetCreature.name,
+        damageToCreature,
+        damageToPlayer,
+        creatureDied: targetCreature.health <= damageToCreature,
+      },
     };
   }
 

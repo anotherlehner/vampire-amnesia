@@ -213,12 +213,19 @@ describe("movePlayer", () => {
       x: player.x + 1,
       y: player.y,
       glyph: "d",
+      name: "dummy",
       health: 10,
     };
 
     const firstHit = movePlayer(player, map, "right", [dummy]);
     expect(firstHit.player).toMatchObject({ x: player.x, health: 29 });
     expect(firstHit.creatures).toEqual([{ ...dummy, health: 5 }]);
+    expect(firstHit.combatDamage).toEqual({
+      creatureName: "dummy",
+      damageToCreature: 5,
+      damageToPlayer: 1,
+      creatureDied: false,
+    });
 
     const secondHit = movePlayer(
       firstHit.player,
@@ -228,6 +235,12 @@ describe("movePlayer", () => {
     );
     expect(secondHit.player.health).toBe(28);
     expect(secondHit.creatures).toEqual([]);
+    expect(secondHit.combatDamage).toEqual({
+      creatureName: "dummy",
+      damageToCreature: 5,
+      damageToPlayer: 1,
+      creatureDied: true,
+    });
   });
 
   it("stops the player at the world boundary", () => {

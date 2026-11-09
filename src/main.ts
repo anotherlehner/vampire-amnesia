@@ -19,6 +19,13 @@ import {
   VIEWPORT_WIDTH,
   WALL,
 } from "./game";
+import {
+  addLogMessage,
+  getActiveLogMessages,
+  getLogMessageColor,
+  getVisibleLogMessages,
+  LogMessage,
+} from "./messageLog";
 
 const WHITE = "#ffffff";
 const BLACK = "#000000";
@@ -27,12 +34,8 @@ const DIRT_BROWN = "#5c4033";
 const PLAY_AREA_TOP = 1;
 const SEPARATOR_ROW = PLAY_AREA_TOP + VIEWPORT_HEIGHT;
 const LOG_START_ROW = SEPARATOR_ROW + 1;
-const LOG_LINES = [
-  "Log: Placeholder message 1",
-  "Log: Placeholder message 2",
-  "Log: Placeholder message 3",
-];
-const DISPLAY_HEIGHT = LOG_START_ROW + LOG_LINES.length;
+const LOG_LINE_COUNT = 4;
+const DISPLAY_HEIGHT = LOG_START_ROW + LOG_LINE_COUNT;
 const TILE_APPEARANCE: Record<
   MapCell,
   { glyph: string; foreground: string }
@@ -85,7 +88,12 @@ function start(target: HTMLElement | string): void {
   let player = createPlayer(map);
   let creatures = [createDummy(map, player)];
   let turn = 1;
-  drawGame(display, map, player, creatures, turn);
+  let logMessages = addLogMessage(
+    [],
+    "Welcome to Vampire Amnesia",
+    turn,
+  );
+  drawGame(display, map, player, creatures, turn, logMessages);
 
   canvas.addEventListener("keydown", (event: KeyboardEvent) => {
     const direction = getDirection(event.key);
@@ -95,9 +103,31 @@ function start(target: HTMLElement | string): void {
     }
 
     event.preventDefault();
-    ({ player, creatures } = movePlayer(player, map, direction, creatures));
+    const result = movePlayer(player, map, direction, creatures);
+    ({ player, creatures } = result);
     turn += 1;
-    drawGame(display, map, player, creatures, turn);
+    logMessages = getActiveLogMessages(logMessages, turn);
+    if (result.combatDamage) {
+      const {
+        creatureName,
+        damageToCreature,
+        damageToPlayer,
+        creatureDied,
+      } = result.combatDamage;
+      logMessages = addLogMessage(
+        logMessages,
+        `You take ${damageToPlayer} damage, ${creatureName} takes ${damageToCreature} damage.`,
+        turn,
+      );
+      if (creatureDied) {
+        logMessages = addLogMessage(
+          logMessages,
+          `The ${creatureName} dies.`,
+          turn,
+        );
+      }
+    }
+    drawGame(display, map, player, creatures, turn, logMessages);
   });
   canvas.focus();
 }
@@ -123,6 +153,7 @@ function drawGame(
   player: Player,
   creatures: Creature[],
   turn: number,
+  logMessages: LogMessage[],
 ): void {
   drawRow(
     display,
@@ -177,9 +208,22 @@ function drawGame(
     BLACK,
   );
   drawRow(display, SEPARATOR_ROW, "=".repeat(VIEWPORT_WIDTH), WHITE, BLACK);
-  LOG_LINES.forEach((line, index) => {
-    drawRow(display, LOG_START_ROW + index, line, WHITE, BLACK);
-  });
+  const visibleMessages = getVisibleLogMessages(
+    logMessages,
+    turn,
+    LOG_LINE_COUNT,
+  );
+  for (let index = 0; index < LOG_LINE_COUNT; index += 1) {
+    drawRow(
+      display,
+      LOG_START_ROW + index,
+      visibleMessages[index]?.text ?? "",
+      visibleMessages[index]
+        ? getLogMessageColor(visibleMessages[index], turn)
+        : WHITE,
+      BLACK,
+    );
+  }
 }
 
 function drawRow(
