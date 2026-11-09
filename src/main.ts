@@ -2,6 +2,8 @@ import * as ROT from "rot-js";
 import {
   createPlayer,
   createRoomMap,
+  createDummy,
+  Creature,
   Direction,
   FLOOR,
   GameMap,
@@ -81,8 +83,9 @@ function start(target: HTMLElement | string): void {
 
   const map = createRoomMap();
   let player = createPlayer(map);
+  let creatures = [createDummy(map, player)];
   let turn = 1;
-  drawGame(display, map, player, turn);
+  drawGame(display, map, player, creatures, turn);
 
   canvas.addEventListener("keydown", (event: KeyboardEvent) => {
     const direction = getDirection(event.key);
@@ -92,9 +95,9 @@ function start(target: HTMLElement | string): void {
     }
 
     event.preventDefault();
-    player = movePlayer(player, map, direction);
+    ({ player, creatures } = movePlayer(player, map, direction, creatures));
     turn += 1;
-    drawGame(display, map, player, turn);
+    drawGame(display, map, player, creatures, turn);
   });
   canvas.focus();
 }
@@ -118,12 +121,13 @@ function drawGame(
   display: ROT.Display,
   map: GameMap,
   player: Player,
+  creatures: Creature[],
   turn: number,
 ): void {
   drawRow(
     display,
     0,
-    `TICK: ${String(turn).padEnd(10)}          HP: --`,
+    `TICK: ${String(turn).padEnd(10)}          HP: ${player.health}/${player.maxHealth}`,
     BLACK,
     WHITE,
   );
@@ -141,6 +145,25 @@ function drawGame(
         y + PLAY_AREA_TOP,
         appearance.glyph,
         appearance.foreground,
+        BLACK,
+      );
+    }
+  }
+
+  for (const creature of creatures) {
+    const screenX = creature.x - viewport.x;
+    const screenY = creature.y - viewport.y;
+    if (
+      screenX >= 0 &&
+      screenX < VIEWPORT_WIDTH &&
+      screenY >= 0 &&
+      screenY < VIEWPORT_HEIGHT
+    ) {
+      display.draw(
+        screenX,
+        screenY + PLAY_AREA_TOP,
+        creature.glyph,
+        WHITE,
         BLACK,
       );
     }

@@ -34,12 +34,20 @@ export interface Player {
   x: number;
   y: number;
   glyph: "@";
+  health: number;
+  maxHealth: number;
 }
 
 export interface Creature {
   x: number;
   y: number;
   glyph: string;
+  health: number;
+}
+
+export interface PlayerTurnResult {
+  player: Player;
+  creatures: Creature[];
 }
 
 export type Direction = "up" | "down" | "left" | "right";
@@ -106,7 +114,26 @@ export function createPlayer(map: GameMap): Player {
     x: Math.floor(map.width / 2),
     y: Math.floor(map.height / 2),
     glyph: "@",
+    health: 30,
+    maxHealth: 30,
   };
+}
+
+export function createDummy(map: GameMap, player: Player): Creature {
+  for (let distance = 1; distance < map.width + map.height; distance += 1) {
+    for (let x = 1; x < map.width - 1; x += 1) {
+      for (let y = 1; y < map.height - 1; y += 1) {
+        if (
+          Math.abs(x - player.x) + Math.abs(y - player.y) === distance &&
+          map.cells[x][y] !== WALL
+        ) {
+          return { x, y, glyph: "d", health: 10 };
+        }
+      }
+    }
+  }
+
+  throw new RangeError("Could not place a dummy on the map.");
 }
 
 export function getViewportOffset(
@@ -129,7 +156,8 @@ export function movePlayer(
   player: Player,
   map: GameMap,
   direction: Direction,
-): Player {
+  creatures: Creature[] = [],
+): PlayerTurnResult {
   const nextPosition = {
     up: { x: player.x, y: player.y - 1 },
     down: { x: player.x, y: player.y + 1 },
@@ -144,8 +172,30 @@ export function movePlayer(
     nextPosition.y >= map.height ||
     map.cells[nextPosition.x][nextPosition.y] === WALL
   ) {
-    return player;
+    return { player, creatures };
   }
 
-  return { ...player, ...nextPosition };
+  const targetCreature = creatures.find(
+    (creature) =>
+      creature.x === nextPosition.x && creature.y === nextPosition.y,
+  );
+  if (targetCreature) {
+    const updatedCreatures = creatures
+      .map((creature) =>
+        creature === targetCreature
+          ? { ...creature, health: creature.health - 5 }
+          : creature,
+      )
+      .filter((creature) => creature.health > 0);
+
+    return {
+      player: { ...player, health: Math.max(player.health - 1, 0) },
+      creatures: updatedCreatures,
+    };
+  }
+
+  return {
+    player: { ...player, ...nextPosition },
+    creatures,
+  };
 }

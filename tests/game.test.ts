@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   createPlayer,
   createRoomMap,
+  createDummy,
+  Creature,
   FLOOR,
   getViewportOffset,
   LOW_GRASS,
@@ -102,7 +104,21 @@ describe("createPlayer", () => {
       x: 50,
       y: 50,
       glyph: "@",
+      health: 30,
+      maxHealth: 30,
     });
+  });
+});
+
+describe("createDummy", () => {
+  it("creates a 10-health dummy on an open tile", () => {
+    const map = createRoomMap();
+    const player = createPlayer(map);
+    const dummy = createDummy(map, player);
+
+    expect(dummy).toMatchObject({ glyph: "d", health: 10 });
+    expect(map.cells[dummy.x][dummy.y]).not.toBe(WALL);
+    expect(dummy.x === player.x && dummy.y === player.y).toBe(false);
   });
 });
 
@@ -119,11 +135,27 @@ describe("getViewportOffset", () => {
   it("clamps the viewport at map edges and lets the player move off-center", () => {
     const map = createRoomMap();
 
-    expect(getViewportOffset(map, { x: 1, y: 1, glyph: "@" })).toEqual({
+    expect(
+      getViewportOffset(map, {
+        x: 1,
+        y: 1,
+        glyph: "@",
+        health: 30,
+        maxHealth: 30,
+      }),
+    ).toEqual({
       x: 0,
       y: 0,
     });
-    expect(getViewportOffset(map, { x: 98, y: 98, glyph: "@" })).toEqual({
+    expect(
+      getViewportOffset(map, {
+        x: 98,
+        y: 98,
+        glyph: "@",
+        health: 30,
+        maxHealth: 30,
+      }),
+    ).toEqual({
       x: 40,
       y: 65,
     });
@@ -136,42 +168,78 @@ describe("movePlayer", () => {
     const player = createPlayer(map);
 
     expect(movePlayer(player, map, "right")).toEqual({
-      ...player,
-      x: player.x + 1,
+      player: { ...player, x: player.x + 1 },
+      creatures: [],
     });
-    expect(player).toEqual({ x: 50, y: 50, glyph: "@" });
+    expect(player).toEqual({
+      x: 50,
+      y: 50,
+      glyph: "@",
+      health: 30,
+      maxHealth: 30,
+    });
   });
 
   it("does not move into a wall", () => {
     const map = createRoomMap(MAP_WIDTH, MAP_HEIGHT, () => 1);
-    const player = { x: 1, y: 1, glyph: "@" as const };
+    const player = {
+      x: 1,
+      y: 1,
+      glyph: "@" as const,
+      health: 30,
+      maxHealth: 30,
+    };
 
-    expect(movePlayer(player, map, "left")).toBe(player);
-    expect(movePlayer(player, map, "up")).toBe(player);
+    expect(movePlayer(player, map, "left").player).toBe(player);
+    expect(movePlayer(player, map, "up").player).toBe(player);
   });
 
   it("allows movement through grass and shrubs", () => {
     const map = createRoomMap(MAP_WIDTH, MAP_HEIGHT, () => 0.25);
     const player = createPlayer(map);
 
-    for (const terrain of [
-      LOW_GRASS,
-      TALL_GRASS,
-      SHRUB,
-      SMALL_TREE,
-    ] as const) {
+    for (const terrain of [LOW_GRASS, TALL_GRASS, SHRUB, SMALL_TREE] as const) {
       map.cells[player.x + 1][player.y] = terrain;
-      expect(movePlayer(player, map, "right")).toEqual({
-        ...player,
-        x: player.x + 1,
+      expect(movePlayer(player, map, "right")).toMatchObject({
+        player: { x: player.x + 1, y: player.y },
       });
     }
   });
 
+  it("damages the player and creature when bumping into a creature", () => {
+    const map = createRoomMap();
+    const player = createPlayer(map);
+    const dummy: Creature = {
+      x: player.x + 1,
+      y: player.y,
+      glyph: "d",
+      health: 10,
+    };
+
+    const firstHit = movePlayer(player, map, "right", [dummy]);
+    expect(firstHit.player).toMatchObject({ x: player.x, health: 29 });
+    expect(firstHit.creatures).toEqual([{ ...dummy, health: 5 }]);
+
+    const secondHit = movePlayer(
+      firstHit.player,
+      map,
+      "right",
+      firstHit.creatures,
+    );
+    expect(secondHit.player.health).toBe(28);
+    expect(secondHit.creatures).toEqual([]);
+  });
+
   it("stops the player at the world boundary", () => {
     const map = createRoomMap(MAP_WIDTH, MAP_HEIGHT, () => 1);
-    const player = { x: map.width - 2, y: 50, glyph: "@" as const };
+    const player = {
+      x: map.width - 2,
+      y: 50,
+      glyph: "@" as const,
+      health: 30,
+      maxHealth: 30,
+    };
 
-    expect(movePlayer(player, map, "right")).toBe(player);
+    expect(movePlayer(player, map, "right").player).toBe(player);
   });
 });
