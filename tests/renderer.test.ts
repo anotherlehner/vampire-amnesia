@@ -82,7 +82,8 @@ describe("drawGame", () => {
         .map(([, glyph]) => glyph)
         .join("");
     expect(rowText(0)).toContain("TICK: 42");
-    expect(rowText(0)).toContain("HP: 20/30");
+    expect(rowText(0)).toContain("HP:");
+    expect(rowText(0)).toContain("20/30");
     expect(rowText(1).trimEnd()).toBe("Inventory");
     expect(rowText(2)).toBe("=".repeat(VIEWPORT_WIDTH));
     expect(rowText(3).trimEnd()).toBe("(a) health potion x2");
@@ -142,6 +143,52 @@ describe("drawGame", () => {
         ({ y, glyph }) => y === VIEWPORT_HEIGHT + 5 && glyph === " ",
       ),
     ).toBe(true);
+  });
+
+  it("shows a ten-column health bar with green health and red damage", () => {
+    const display = new RecordingDisplay();
+    const map = createRoomMap(6, 6, () => 0.25);
+    const player = createPlayer(map);
+    const state = {
+      map,
+      player,
+      creatures: [],
+      turn: 1,
+      logMessages: [],
+    };
+
+    const checkBar = (health: number, green: number, red: number): void => {
+      player.health = health;
+      display.calls = [];
+      drawGame(display, state);
+      const barStart = `TICK: ${String(state.turn).padEnd(10)}          HP: `
+        .length;
+      const backgrounds = Array.from({ length: 10 }, (_, index) =>
+        display.calls
+          .filter(({ x, y }) => x === barStart + index && y === 0)
+          .slice(-1)[0]?.background,
+      );
+      expect(
+        backgrounds.filter((background) => background === "#00aa00"),
+      ).toHaveLength(green);
+      expect(
+        backgrounds.filter((background) => background === "#ff0000"),
+      ).toHaveLength(red);
+      const status = [...new Map(
+        display.calls
+          .filter(({ y }) => y === 0)
+          .map(({ x, glyph }) => [x, glyph]),
+      ).entries()]
+        .sort(([firstX], [secondX]) => firstX - secondX)
+        .map(([, glyph]) => glyph)
+        .join("");
+      expect(status).toContain("HP:");
+      expect(status).toContain(`${health}/${player.maxHealth}`);
+    };
+
+    checkBar(30, 10, 0);
+    checkBar(15, 5, 5);
+    checkBar(0, 0, 10);
   });
 
   it("renders terrain and recent log messages with their colors", () => {

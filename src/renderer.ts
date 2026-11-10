@@ -23,6 +23,9 @@ const WHITE = "#ffffff";
 const BLACK = "#000000";
 const STONE_GRAY = "#808080";
 const DIRT_BROWN = "#5c4033";
+const HEALTH_BAR_WIDTH = 10;
+const HEALTH_GREEN = "#00aa00";
+const HEALTH_RED = "#ff0000";
 const PLAY_AREA_TOP = 1;
 const SEPARATOR_ROW = PLAY_AREA_TOP + VIEWPORT_HEIGHT;
 const LOG_START_ROW = SEPARATOR_ROW + 1;
@@ -144,13 +147,7 @@ export function drawInventoryScreen(
   items: BaseItem[],
 ): void {
   clearScreen(display);
-  drawRow(
-    display,
-    0,
-    `TICK: ${String(turn).padEnd(10)}          HP: ${player.health}/${player.maxHealth}`,
-    BLACK,
-    WHITE,
-  );
+  drawPlayerStatusBar(display, player, turn);
   drawRow(display, 1, "Inventory", WHITE, BLACK);
   drawRow(display, 2, "=".repeat(VIEWPORT_WIDTH), WHITE, BLACK);
 
@@ -207,16 +204,50 @@ function findVisibleCells(
 }
 
 function drawStatusBar(display: GameDisplay, state: GameRenderState): void {
-  const { lookCursor, turn, player } = state;
-  drawRow(
-    display,
+  if (state.lookCursor) {
+    drawRow(
+      display,
+      0,
+      "Look Mode (move cursor with arrow keys)",
+      BLACK,
+      WHITE,
+    );
+    return;
+  }
+
+  drawPlayerStatusBar(display, state.player, state.turn);
+}
+
+function drawPlayerStatusBar(
+  display: GameDisplay,
+  player: Player,
+  turn: number,
+): void {
+  const statusText = `TICK: ${String(turn).padEnd(10)}          HP: `;
+  drawRow(display, 0, statusText, BLACK, WHITE);
+
+  const healthRatio =
+    player.maxHealth > 0
+      ? Math.max(0, Math.min(1, player.health / player.maxHealth))
+      : 0;
+  const greenColumns = Math.round(healthRatio * HEALTH_BAR_WIDTH);
+  const barStart = statusText.length;
+  for (let column = 0; column < HEALTH_BAR_WIDTH; column += 1) {
+    const color = column < greenColumns ? HEALTH_GREEN : HEALTH_RED;
+    display.draw(barStart + column, 0, " ", color, color);
+  }
+
+  const healthText = `${player.health}/${player.maxHealth}`.slice(
     0,
-    lookCursor
-      ? "Look Mode (move cursor with arrow keys)"
-      : `TICK: ${String(turn).padEnd(10)}          HP: ${player.health}/${player.maxHealth}`,
-    BLACK,
-    WHITE,
+    HEALTH_BAR_WIDTH,
   );
+  const textStart =
+    barStart + Math.floor((HEALTH_BAR_WIDTH - healthText.length) / 2);
+  for (let index = 0; index < healthText.length; index += 1) {
+    const column = textStart + index;
+    const color = column - barStart < greenColumns ? HEALTH_GREEN : HEALTH_RED;
+    display.draw(column, 0, healthText[index], WHITE, color);
+  }
 }
 
 function drawTerrain(
