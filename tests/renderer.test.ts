@@ -174,7 +174,12 @@ describe("drawGame", () => {
         health: 10,
         maxHealth: 10,
         damage: 1,
-        movement: "walking" as const,
+        ai: {
+          type: "monkey" as const,
+          originX: 1,
+          originY: 1,
+          hostile: false,
+        },
       }],
       groundItems: [{ name: "health potion", glyph: "!", x: 4, y: 3 }],
       turn: 1,
@@ -370,7 +375,12 @@ describe("drawGame", () => {
           health: 10,
           maxHealth: 10,
           damage: 1,
-          movement: "walking" as const,
+          ai: {
+            type: "monkey" as const,
+            originX: cursor.x,
+            originY: cursor.y,
+            hostile: false,
+          },
         },
       ],
       groundItems: [

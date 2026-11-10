@@ -11,6 +11,7 @@ import {
   pickUpItemsAtPosition,
   Player,
   getViewportOffset,
+  takeCreatureTurns,
   useInventoryItem,
   VIEWPORT_HEIGHT,
   VIEWPORT_WIDTH,
@@ -23,7 +24,7 @@ interface VampireAmnesia {
   start: (target: HTMLElement | string) => void;
 }
 
-interface GameState {
+export interface GameState {
   map: GameMap;
   player: Player;
   creatures: Creature[];
@@ -149,14 +150,18 @@ function start(target: HTMLElement | string): void {
       return;
     }
 
-    const direction = getDirection(event.key);
+    const action = getTurnAction(event.key);
 
-    if (!direction) {
+    if (!action) {
       return;
     }
 
     event.preventDefault();
-    game = advancePlayerTurn(game, direction, log);
+    game = advancePlayerTurn(
+      game,
+      action === "wait" ? null : action,
+      log,
+    );
     renderGame();
     if (game.player.health === 0) {
       gameOver = true;
@@ -194,14 +199,23 @@ function createGameState(): GameState {
   };
 }
 
-function advancePlayerTurn(
+export function advancePlayerTurn(
   game: GameState,
-  direction: Direction,
+  direction: Direction | null,
   log: MessageLog,
 ): GameState {
-  const result = movePlayer(game.player, game.map, direction, game.creatures);
+  const result = direction
+    ? movePlayer(game.player, game.map, direction, game.creatures)
+    : { player: game.player, creatures: game.creatures };
   const pickup = pickUpItemsAtPosition(result.player, game.groundItems);
   const turn = game.turn + 1;
+  const creatureTurn = takeCreatureTurns(
+    game.map,
+    result.player,
+    result.creatures,
+    Math.random,
+    result.attackedCreatureAI,
+  );
 
   log.advanceToTurn(turn);
   for (const item of pickup.pickedUp) {
@@ -223,11 +237,18 @@ function advancePlayerTurn(
       log.add(`The ${creatureName} dies`, turn, "combat");
     }
   }
+  for (const attack of creatureTurn.attacks) {
+    log.add(
+      `The ${attack.creatureName} attacks you for ${attack.damage} damage`,
+      turn,
+      "combat",
+    );
+  }
 
   return {
     ...game,
-    player: result.player,
-    creatures: result.creatures,
+    player: creatureTurn.player,
+    creatures: creatureTurn.creatures,
     groundItems: pickup.remainingItems,
     inventory: [...game.inventory, ...pickup.pickedUp],
     turn,
@@ -249,6 +270,12 @@ function getDirection(key: string): Direction | null {
   }
 }
 
-window.VampireAmnesia = { start };
+export function getTurnAction(key: string): Direction | "wait" | null {
+  return key === "." ? "wait" : getDirection(key);
+}
+
+if (typeof window !== "undefined") {
+  window.VampireAmnesia = { start };
+}
 
 export {};

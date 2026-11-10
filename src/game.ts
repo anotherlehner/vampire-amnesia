@@ -1,3 +1,10 @@
+import { chooseCreatureIntent } from "./creatureAi";
+import type {
+  CreatureAIContext,
+  CreatureAIType,
+  CreatureMovement,
+} from "./creatureAi";
+
 export const MAP_WIDTH = 100;
 export const MAP_HEIGHT = 100;
 export const VIEWPORT_WIDTH = 60;
@@ -58,43 +65,50 @@ export interface Creature {
   health: number;
   maxHealth: number;
   damage: number;
-  movement: "walking" | "flying";
+  ai: CreatureAIState;
+}
+
+export interface CreatureAIState {
+  type: CreatureAIType;
+  originX: number;
+  originY: number;
+  hostile: boolean;
+  provoked?: boolean;
 }
 
 export const CELLULAR_CREATURES_PER_TYPE = 10;
 const PLAYER_ATTACK_DAMAGE = 5;
 
-const CREATURE_TYPES: Omit<
-  Creature,
-  "x" | "y" | "health"
->[] = [
+const CREATURE_TYPES: Array<
+  Omit<Creature, "x" | "y" | "health" | "ai"> & { aiType: CreatureAIType }
+> = [
   {
     glyph: "m",
     name: "Monkey",
     maxHealth: 15,
     damage: 4,
-    movement: "walking",
+    aiType: "monkey",
   },
   {
     glyph: "A",
     name: "Ape",
     maxHealth: 30,
     damage: 6,
-    movement: "walking",
+    aiType: "ape",
   },
   {
     glyph: "G",
     name: "Gargoyle",
     maxHealth: 10,
     damage: 6,
-    movement: "flying",
+    aiType: "gargoyle",
   },
   {
     glyph: "t",
     name: "Tortoise",
     maxHealth: 30,
-    damage: 0,
-    movement: "walking",
+    damage: 1,
+    aiType: "tortoise",
   },
 ];
 
@@ -108,7 +122,14 @@ export interface CombatDamage {
 export interface PlayerTurnResult {
   player: Player;
   creatures: Creature[];
+  attackedCreatureAI?: CreatureAIState;
   combatDamage?: CombatDamage;
+}
+
+export interface CreatureTurnResult {
+  player: Player;
+  creatures: Creature[];
+  attacks: Array<{ creatureName: string; damage: number }>;
 }
 
 export type Direction = "up" | "down" | "left" | "right";
@@ -125,6 +146,114 @@ export function createPlayer(map: GameMap): Player {
     health: 30,
     maxHealth: 30,
   };
+}
+
+export function takeCreatureTurns(
+  map: GameMap,
+  player: Player,
+  creatures: Creature[],
+  random: () => number = Math.random,
+  skipCreatureAI?: CreatureAIState,
+): CreatureTurnResult {
+  let updatedPlayer = player;
+  let updatedCreatures = [...creatures];
+  const attacks: CreatureTurnResult["attacks"] = [];
+
+  for (const originalCreature of creatures) {
+    if (originalCreature.ai === skipCreatureAI || updatedPlayer.health <= 0) {
+      continue;
+    }
+
+    const creature = updatedCreatures.find(
+      (candidate) => candidate.ai === originalCreature.ai,
+    );
+    if (!creature) {
+      continue;
+    }
+
+    const context: CreatureAIContext = {
+      creature,
+      player: updatedPlayer,
+      nearbyPlayer:
+        Math.max(
+          Math.abs(creature.x - updatedPlayer.x),
+          Math.abs(creature.y - updatedPlayer.y),
+        ) <= 1,
+      random,
+      isTree: (x, y) => map.cells[x]?.[y] === TREE,
+      isGround: (x, y) => {
+        const cell = map.cells[x]?.[y];
+        return cell !== undefined && cell !== WALL && cell !== TREE;
+      },
+      canMoveTo: (x, y, movement) =>
+        canCreatureMoveTo(
+          map,
+          updatedPlayer,
+          updatedCreatures,
+          creature,
+          x,
+          y,
+          movement,
+        ),
+    };
+    const intent = chooseCreatureIntent(context);
+
+    if (intent.type === "attack") {
+      const damage = Math.min(creature.damage, updatedPlayer.health);
+      if (damage > 0) {
+        updatedPlayer = {
+          ...updatedPlayer,
+          health: updatedPlayer.health - damage,
+        };
+        attacks.push({ creatureName: creature.name, damage });
+      }
+    } else if (intent.type === "move") {
+      updatedCreatures = updatedCreatures.map((candidate) =>
+        candidate.ai === creature.ai
+          ? { ...candidate, x: intent.x, y: intent.y }
+          : candidate,
+      );
+    }
+  }
+
+  return {
+    player: updatedPlayer,
+    creatures: updatedCreatures,
+    attacks,
+  };
+}
+
+function canCreatureMoveTo(
+  map: GameMap,
+  player: Player,
+  creatures: Creature[],
+  creature: Creature,
+  x: number,
+  y: number,
+  movement: CreatureMovement,
+): boolean {
+  if (
+    x < 0 ||
+    x >= map.width ||
+    y < 0 ||
+    y >= map.height ||
+    (x === player.x && y === player.y) ||
+    creatures.some(
+      (other) =>
+        other.ai !== creature.ai && other.x === x && other.y === y,
+    )
+  ) {
+    return false;
+  }
+
+  const cell = map.cells[x][y];
+  if (movement === "flying") {
+    return true;
+  }
+  if (cell === WALL) {
+    return false;
+  }
+  return movement === "tree" ? cell === TREE : cell !== TREE;
 }
 
 export function createHealthPotion(x: number, y: number): HealthPotion {
@@ -226,7 +355,20 @@ export function createCreatures(
     for (let count = 0; count < creaturesPerType; count += 1) {
       const { x, y } = openCells[cellIndex];
       cellIndex += 1;
-      creatures.push({ ...type, x, y, health: type.maxHealth });
+      const { aiType, ...creature } = type;
+      creatures.push({
+        ...creature,
+        x,
+        y,
+        health: type.maxHealth,
+        ai: {
+          type: aiType,
+          originX: x,
+          originY: y,
+          hostile: aiType === "ape" && random() < 0.5,
+          provoked: false,
+        },
+      });
     }
   }
   return creatures;
@@ -275,8 +417,7 @@ export function movePlayer(
     nextPosition.x < 0 ||
     nextPosition.x >= map.width ||
     nextPosition.y < 0 ||
-    nextPosition.y >= map.height ||
-    blocksMovementOrVision(map.cells[nextPosition.x][nextPosition.y])
+    nextPosition.y >= map.height
   ) {
     return { player, creatures };
   }
@@ -287,6 +428,10 @@ export function movePlayer(
   );
   if (targetCreature) {
     return resolveCreatureCollision(player, creatures, targetCreature);
+  }
+
+  if (blocksMovementOrVision(map.cells[nextPosition.x][nextPosition.y])) {
+    return { player, creatures };
   }
 
   return {
@@ -305,10 +450,15 @@ function resolveCreatureCollision(
     targetCreature.health,
   );
   const damageToPlayer = Math.min(targetCreature.damage, player.health);
+  const attackedCreature = {
+    ...targetCreature,
+    health: targetCreature.health - damageToCreature,
+    ai: { ...targetCreature.ai, hostile: true, provoked: true },
+  };
   const updatedCreatures = creatures
     .map((creature) =>
       creature === targetCreature
-        ? { ...creature, health: creature.health - damageToCreature }
+        ? attackedCreature
         : creature,
     )
     .filter((creature) => creature.health > 0);
@@ -316,6 +466,7 @@ function resolveCreatureCollision(
   return {
     player: { ...player, health: player.health - damageToPlayer },
     creatures: updatedCreatures,
+    attackedCreatureAI: attackedCreature.ai,
     combatDamage: {
       creatureName: targetCreature.name,
       damageToCreature,

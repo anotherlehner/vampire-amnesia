@@ -124,7 +124,7 @@ describe("createCreatures", () => {
         health: 15,
         maxHealth: 15,
         damage: 4,
-        movement: "walking" as const,
+        ai: { type: "monkey" },
       },
       {
         name: "Ape",
@@ -132,7 +132,7 @@ describe("createCreatures", () => {
         health: 30,
         maxHealth: 30,
         damage: 6,
-        movement: "walking",
+        ai: { type: "ape" },
       },
       {
         name: "Gargoyle",
@@ -140,15 +140,15 @@ describe("createCreatures", () => {
         health: 10,
         maxHealth: 10,
         damage: 6,
-        movement: "flying",
+        ai: { type: "gargoyle" },
       },
       {
         name: "Tortoise",
         glyph: "t",
         health: 30,
         maxHealth: 30,
-        damage: 0,
-        movement: "walking",
+        damage: 1,
+        ai: { type: "tortoise" },
       },
     ]);
 
@@ -177,6 +177,22 @@ describe("createCreatures", () => {
       expect(creatures.filter((creature) => creature.name === name)).toHaveLength(
         CELLULAR_CREATURES_PER_TYPE,
       );
+    }
+  });
+
+  it("randomly assigns apes as hostile and records each creature's home", () => {
+    const map = createTestMap();
+    const player = createPlayer(map);
+    const hostileApe = createCreatures(map, player, 1, () => 0)[1];
+    const nonHostileApe = createCreatures(map, player, 1, () => 0.5)[1];
+
+    expect(hostileApe.ai.hostile).toBe(true);
+    expect(nonHostileApe.ai.hostile).toBe(false);
+    for (const creature of [hostileApe, nonHostileApe]) {
+      expect(creature.ai).toMatchObject({
+        originX: creature.x,
+        originY: creature.y,
+      });
     }
   });
 
@@ -299,7 +315,7 @@ describe("movePlayer", () => {
     expect(movePlayer(player, map, "right").player).toBe(player);
   });
 
-  it("damages the player and creature when bumping into a creature", () => {
+  it("damages the player and creature and provokes it when bumped", () => {
     const map = createTestMap();
     const player = createPlayer(map);
     const monkey = {
@@ -310,12 +326,24 @@ describe("movePlayer", () => {
       health: 10,
       maxHealth: 15,
       damage: 4,
-      movement: "walking" as const,
+      ai: {
+        type: "monkey" as const,
+        originX: player.x + 1,
+        originY: player.y,
+        hostile: false,
+      },
     };
 
     const firstHit = movePlayer(player, map, "right", [monkey]);
     expect(firstHit.player).toMatchObject({ x: player.x, health: 26 });
-    expect(firstHit.creatures).toEqual([{ ...monkey, health: 5 }]);
+    expect(firstHit.creatures).toEqual([
+      {
+        ...monkey,
+        health: 5,
+        ai: { ...monkey.ai, hostile: true, provoked: true },
+      },
+    ]);
+    expect(firstHit.attackedCreatureAI).toBe(firstHit.creatures[0].ai);
     expect(firstHit.combatDamage).toEqual({
       creatureName: "Monkey",
       damageToCreature: 5,
@@ -336,6 +364,35 @@ describe("movePlayer", () => {
       damageToCreature: 5,
       damageToPlayer: 4,
       creatureDied: true,
+    });
+  });
+
+  it("allows bumping into a monkey in a tree and provokes it", () => {
+    const map = createTestMap();
+    const player = createPlayer(map);
+    const monkey = {
+      x: player.x + 1,
+      y: player.y,
+      glyph: "m",
+      name: "Monkey",
+      health: 15,
+      maxHealth: 15,
+      damage: 4,
+      ai: {
+        type: "monkey" as const,
+        originX: player.x + 1,
+        originY: player.y,
+        hostile: false,
+      },
+    };
+    map.cells[monkey.x][monkey.y] = TREE;
+
+    const result = movePlayer(player, map, "right", [monkey]);
+
+    expect(result.player).toMatchObject({ x: player.x, health: 26 });
+    expect(result.creatures[0]).toMatchObject({
+      health: 10,
+      ai: { hostile: true, provoked: true },
     });
   });
 
