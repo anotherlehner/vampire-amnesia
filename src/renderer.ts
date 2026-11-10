@@ -21,6 +21,8 @@ import { getLogMessageColor, LogMessage } from "./messageLog";
 
 const WHITE = "#ffffff";
 const BLACK = "#000000";
+const WINDOW_GRAY = "#808080";
+const WINDOW_BORDER = "#404040";
 const STONE_GRAY = "#808080";
 const DIRT_BROWN = "#5c4033";
 const HEALTH_BAR_WIDTH = 10;
@@ -68,6 +70,7 @@ export interface GameRenderState {
 export interface GameRenderer {
   canvas: HTMLElement;
   render: (state: GameRenderState) => void;
+  showWindow: (text: string, responseKeys: string[]) => Promise<string>;
   showWelcomeScreen: () => void;
   showInventoryScreen: (
     player: Player,
@@ -125,10 +128,109 @@ export function createRenderer(target: HTMLElement | string): GameRenderer {
   return {
     canvas,
     render: (state) => drawGame(display, state, exploredCells),
+    showWindow: (text, responseKeys) =>
+      showWindow(display, canvas, text, responseKeys),
     showWelcomeScreen: () => drawWelcomeScreen(display),
     showInventoryScreen: (player, turn, items) =>
       drawInventoryScreen(display, player, turn, items),
   };
+}
+
+export function drawWindow(display: GameDisplay, text: string): void {
+  const lines = wrapWindowText(text, VIEWPORT_WIDTH - 4);
+  const windowWidth = Math.min(
+    VIEWPORT_WIDTH,
+    Math.max(...lines.map((line) => line.length)) + 4,
+  );
+  const windowHeight = lines.length + 2;
+  const left = Math.floor((VIEWPORT_WIDTH - windowWidth) / 2);
+  const top = Math.floor((DISPLAY_HEIGHT - windowHeight) / 2);
+
+  for (let y = 0; y < windowHeight; y += 1) {
+    for (let x = 0; x < windowWidth; x += 1) {
+      const isHorizontal = y === 0 || y === windowHeight - 1;
+      const isVertical = x === 0 || x === windowWidth - 1;
+      const glyph = isHorizontal
+        ? isVertical
+          ? "+"
+          : "-"
+        : isVertical
+          ? "|"
+          : " ";
+      display.draw(
+        left + x,
+        top + y,
+        glyph,
+        WINDOW_BORDER,
+        WINDOW_GRAY,
+      );
+    }
+  }
+
+  lines.forEach((line, index) => {
+    const textLeft = left + Math.floor((windowWidth - line.length) / 2);
+    for (let x = 0; x < line.length; x += 1) {
+      display.draw(
+        textLeft + x,
+        top + index + 1,
+        line[x],
+        BLACK,
+        WINDOW_GRAY,
+      );
+    }
+  });
+}
+
+function showWindow(
+  display: GameDisplay,
+  canvas: HTMLElement,
+  text: string,
+  responseKeys: string[],
+): Promise<string> {
+  if (responseKeys.length === 0) {
+    throw new RangeError("A window must accept at least one response key.");
+  }
+
+  drawWindow(display, text);
+  const acceptedKeys = new Set(responseKeys.map((key) => key.toLowerCase()));
+  return new Promise((resolve) => {
+    const handleKey = (event: KeyboardEvent): void => {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      const responseKey = event.key.toLowerCase();
+      if (!acceptedKeys.has(responseKey)) {
+        return;
+      }
+
+      canvas.removeEventListener("keydown", handleKey, true);
+      resolve(event.key);
+    };
+    canvas.addEventListener("keydown", handleKey, true);
+  });
+}
+
+function wrapWindowText(text: string, maxWidth: number): string[] {
+  const lines: string[] = [];
+  for (const paragraph of text.split("\n")) {
+    let line = "";
+    for (let word of paragraph.split(/\s+/).filter(Boolean)) {
+      if (line && line.length + word.length + 1 > maxWidth) {
+        lines.push(line);
+        line = "";
+      }
+      while (word.length > maxWidth) {
+        if (line) {
+          lines.push(line);
+          line = "";
+        }
+        lines.push(word.slice(0, maxWidth));
+        word = word.slice(maxWidth);
+      }
+      line = line ? `${line} ${word}` : word;
+    }
+    lines.push(line);
+  }
+  return lines;
 }
 
 export function drawWelcomeScreen(display: GameDisplay): void {

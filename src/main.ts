@@ -42,9 +42,11 @@ declare global {
 
 function start(target: HTMLElement | string): void {
   const renderer = createRenderer(target);
-  const log = new MessageLog();
+  let log = new MessageLog();
   let game: GameState | undefined;
   let lookCursor: { x: number; y: number } | undefined;
+  let selectedMapKey: "1" | "2" | undefined;
+  let gameOver = false;
 
   const renderGame = (): void => {
     if (!game) {
@@ -62,34 +64,27 @@ function start(target: HTMLElement | string): void {
   let inventoryOpen = false;
   renderer.canvas.addEventListener("keydown", (event: KeyboardEvent) => {
     if (!gameStarted) {
-      const map = getSelectedMap(event.key);
-      if (!map) {
+      const mapKey = event.key === "1" || event.key === "2"
+        ? event.key
+        : undefined;
+      if (!mapKey) {
         return;
       }
 
       event.preventDefault();
-      const player = createPlayer(map);
-      const dummy = event.key === "1" ? createDummy(map, player) : undefined;
-      game = {
-        map,
-        player,
-        creatures: [
-          ...(dummy ? [dummy] : []),
-          ...createCreatures(
-            map,
-            player,
-            event.key === "1" ? 1 : CELLULAR_CREATURES_PER_TYPE,
-            Math.random,
-            dummy ? [dummy] : [],
-          ),
-        ],
-        groundItems: [createHealthPotion(player.x + 1, player.y)],
-        inventory: [],
-        turn: 1,
-      };
+      const map = getSelectedMap(mapKey);
+      if (!map) {
+        throw new Error(`Unknown map selection: ${mapKey}`);
+      }
+      selectedMapKey = mapKey;
+      game = createGameState(map, mapKey);
       gameStarted = true;
       log.add("Welcome to Vampire Amnesia", game.turn, "welcome");
       renderGame();
+      return;
+    }
+
+    if (gameOver) {
       return;
     }
 
@@ -204,8 +199,53 @@ function start(target: HTMLElement | string): void {
       }
     }
     renderGame();
+    if (game.player.health === 0 && selectedMapKey) {
+      gameOver = true;
+      const response = renderer.showWindow(
+        `You died after ${game.turn} turns. Press r to restart.`,
+        ["r"],
+      );
+      void response.then((key) => {
+        if (key.toLowerCase() !== "r" || !selectedMapKey) {
+          return;
+        }
+        const map = getSelectedMap(selectedMapKey);
+        if (!map) {
+          throw new Error(`Unknown map selection: ${selectedMapKey}`);
+        }
+        game = createGameState(map, selectedMapKey);
+        log = new MessageLog();
+        log.add("Welcome to Vampire Amnesia", game.turn, "welcome");
+        lookCursor = undefined;
+        inventoryOpen = false;
+        gameOver = false;
+        renderGame();
+      });
+    }
   });
   renderer.canvas.focus();
+}
+
+function createGameState(map: GameMap, mapKey: "1" | "2"): GameState {
+  const player = createPlayer(map);
+  const dummy = mapKey === "1" ? createDummy(map, player) : undefined;
+  return {
+    map,
+    player,
+    creatures: [
+      ...(dummy ? [dummy] : []),
+      ...createCreatures(
+        map,
+        player,
+        mapKey === "1" ? 1 : CELLULAR_CREATURES_PER_TYPE,
+        Math.random,
+        dummy ? [dummy] : [],
+      ),
+    ],
+    groundItems: [createHealthPotion(player.x + 1, player.y)],
+    inventory: [],
+    turn: 1,
+  };
 }
 
 function getSelectedMap(key: string): GameMap | null {

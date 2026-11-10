@@ -13,6 +13,7 @@ import {
 import {
   drawInventoryScreen,
   drawGame,
+  drawWindow,
   drawWelcomeScreen,
   FIELD_OF_VIEW_RADIUS,
   GameDisplay,
@@ -43,6 +44,34 @@ class RecordingDisplay implements GameDisplay {
 }
 
 describe("drawGame", () => {
+  it("draws centered text in a bordered gray window", () => {
+    const display = new RecordingDisplay();
+    drawWindow(display, "You died. Press r to restart.");
+
+    const rows = new Map<number, DrawCall[]>();
+    for (const call of display.calls) {
+      const row = rows.get(call.y) ?? [];
+      row.push(call);
+      rows.set(call.y, row);
+    }
+    const firstRow = [...rows.values()][0].sort((a, b) => a.x - b.x);
+    const borderY = Math.min(...rows.keys());
+    const textY = borderY + 1;
+    const text = [...new Map(
+      (rows.get(textY) ?? []).map(({ x, glyph }) => [x, glyph]),
+    ).entries()]
+      .sort(([firstX], [secondX]) => firstX - secondX)
+      .map(([, glyph]) => glyph)
+      .join("");
+
+    expect(firstRow.map(({ glyph }) => glyph).join("")).toMatch(/^\+-+\+$/);
+    expect(text).toContain("You died. Press r to restart.");
+    expect(firstRow.every(({ background }) => background === "#808080")).toBe(
+      true,
+    );
+    expect(rows.size).toBe(3);
+  });
+
   it("shows the welcome message and both map options on one screen", () => {
     const display = new RecordingDisplay();
     drawWelcomeScreen(display);
