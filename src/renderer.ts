@@ -125,9 +125,16 @@ export function createRenderer(target: HTMLElement | string): GameRenderer {
   container.appendChild(canvas);
 
   const exploredCells = new Set<number>();
+  let exploredMap: GameMap | undefined;
   return {
     canvas,
-    render: (state) => drawGame(display, state, exploredCells),
+    render: (state) => {
+      if (state.map !== exploredMap) {
+        exploredCells.clear();
+        exploredMap = state.map;
+      }
+      drawGame(display, state, exploredCells);
+    },
     showWindow: (text, responseKeys) =>
       showWindow(display, canvas, text, responseKeys),
     showWelcomeScreen: () => drawWelcomeScreen(display),
