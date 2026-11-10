@@ -10,7 +10,10 @@ import {
   movePlayer,
   pickUpItemsAtPosition,
   Player,
+  getViewportOffset,
   useInventoryItem,
+  VIEWPORT_HEIGHT,
+  VIEWPORT_WIDTH,
 } from "./game";
 import { createRenderer, LOG_LINE_COUNT } from "./renderer";
 import { MessageLog } from "./messageLog";
@@ -39,6 +42,7 @@ function start(target: HTMLElement | string): void {
   const renderer = createRenderer(target);
   const log = new MessageLog();
   let game: GameState | undefined;
+  let lookCursor: { x: number; y: number } | undefined;
 
   const renderGame = (): void => {
     if (!game) {
@@ -47,6 +51,7 @@ function start(target: HTMLElement | string): void {
     renderer.render({
       ...game,
       logMessages: log.getVisibleMessages(game.turn, LOG_LINE_COUNT),
+      lookCursor,
     });
   };
 
@@ -81,9 +86,39 @@ function start(target: HTMLElement | string): void {
     }
 
     if (event.key === "Escape") {
-      if (inventoryOpen) {
+      if (lookCursor) {
+        event.preventDefault();
+        lookCursor = undefined;
+        renderGame();
+      } else if (inventoryOpen) {
         event.preventDefault();
         inventoryOpen = false;
+        renderGame();
+      }
+      return;
+    }
+
+    if (lookCursor) {
+      const direction = getDirection(event.key);
+      if (direction) {
+        event.preventDefault();
+        const viewport = getViewportOffset(game.map, game.player);
+        const nextPosition = {
+          up: { x: lookCursor.x, y: lookCursor.y - 1 },
+          down: { x: lookCursor.x, y: lookCursor.y + 1 },
+          left: { x: lookCursor.x - 1, y: lookCursor.y },
+          right: { x: lookCursor.x + 1, y: lookCursor.y },
+        }[direction];
+        lookCursor = {
+          x: Math.max(
+            viewport.x,
+            Math.min(viewport.x + VIEWPORT_WIDTH - 1, nextPosition.x),
+          ),
+          y: Math.max(
+            viewport.y,
+            Math.min(viewport.y + VIEWPORT_HEIGHT - 1, nextPosition.y),
+          ),
+        };
         renderGame();
       }
       return;
@@ -105,6 +140,13 @@ function start(target: HTMLElement | string): void {
           renderGame();
         }
       }
+      return;
+    }
+
+    if (event.key.toLowerCase() === "l") {
+      event.preventDefault();
+      lookCursor = { x: game.player.x, y: game.player.y };
+      renderGame();
       return;
     }
 

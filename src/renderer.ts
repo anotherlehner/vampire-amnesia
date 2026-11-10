@@ -57,6 +57,7 @@ export interface GameRenderState {
   player: Player;
   creatures: Creature[];
   groundItems?: BaseItem[];
+  lookCursor?: { x: number; y: number };
   turn: number;
   logMessages: LogMessage[];
 }
@@ -169,8 +170,27 @@ export function drawGame(
   state: GameRenderState,
   exploredCells: Set<number> = new Set<number>(),
 ): void {
-  const { map, player, creatures, turn, logMessages } = state;
-  const groundItems = state.groundItems ?? [];
+  const { map, player, lookCursor } = state;
+  const visibleCells = findVisibleCells(map, player, exploredCells);
+  const viewport = getViewportOffset(map, player);
+
+  drawStatusBar(display, state);
+  drawTerrain(display, map, viewport, visibleCells, exploredCells);
+  drawCreatures(display, state.creatures, map, viewport, visibleCells);
+  drawGroundItems(display, state.groundItems ?? [], map, viewport, visibleCells);
+  drawPlayer(display, player, viewport);
+  if (lookCursor) {
+    drawLookCursor(display, state, viewport, visibleCells, exploredCells);
+  }
+  drawRow(display, SEPARATOR_ROW, "=".repeat(VIEWPORT_WIDTH), WHITE, BLACK);
+  drawBottomPanel(display, state);
+}
+
+function findVisibleCells(
+  map: GameMap,
+  player: Player,
+  exploredCells: Set<number>,
+): Set<number> {
   const visibleCells = new Set<number>();
   const fov = new ROT.FOV.PreciseShadowcasting((x, y) => {
     if (x < 0 || x >= map.width || y < 0 || y >= map.height) {
@@ -183,31 +203,44 @@ export function drawGame(
     visibleCells.add(index);
     exploredCells.add(index);
   });
+  return visibleCells;
+}
 
+function drawStatusBar(display: GameDisplay, state: GameRenderState): void {
+  const { lookCursor, turn, player } = state;
   drawRow(
     display,
     0,
-    `TICK: ${String(turn).padEnd(10)}          HP: ${player.health}/${player.maxHealth}`,
+    lookCursor
+      ? "Look Mode (move cursor with arrow keys)"
+      : `TICK: ${String(turn).padEnd(10)}          HP: ${player.health}/${player.maxHealth}`,
     BLACK,
     WHITE,
   );
+}
 
-  const viewport = getViewportOffset(map, player);
+function drawTerrain(
+  display: GameDisplay,
+  map: GameMap,
+  viewport: { x: number; y: number },
+  visibleCells: ReadonlySet<number>,
+  exploredCells: ReadonlySet<number>,
+): void {
   for (let x = 0; x < VIEWPORT_WIDTH; x += 1) {
     for (let y = 0; y < VIEWPORT_HEIGHT; y += 1) {
       const mapX = viewport.x + x;
       const mapY = viewport.y + y;
       const cell = map.cells[mapX]?.[mapY];
-      let visibility: CellVisibility = "unseen";
-      if (cell !== undefined) {
-        visibility = getCellVisibility(
-          visibleCells,
-          exploredCells,
-          map.width,
-          mapX,
-          mapY,
-        );
-      }
+      const visibility =
+        cell === undefined
+          ? "unseen"
+          : getCellVisibility(
+              visibleCells,
+              exploredCells,
+              map.width,
+              mapX,
+              mapY,
+            );
       const appearance = getTileAppearance(cell, visibility);
       display.draw(
         x,
@@ -218,15 +251,20 @@ export function drawGame(
       );
     }
   }
+}
 
+function drawCreatures(
+  display: GameDisplay,
+  creatures: Creature[],
+  map: GameMap,
+  viewport: { x: number; y: number },
+  visibleCells: ReadonlySet<number>,
+): void {
   for (const creature of creatures) {
     const screenX = creature.x - viewport.x;
     const screenY = creature.y - viewport.y;
     if (
-      screenX >= 0 &&
-      screenX < VIEWPORT_WIDTH &&
-      screenY >= 0 &&
-      screenY < VIEWPORT_HEIGHT &&
+      isInViewport(screenX, screenY) &&
       visibleCells.has(creature.y * map.width + creature.x)
     ) {
       display.draw(
@@ -238,21 +276,41 @@ export function drawGame(
       );
     }
   }
+}
 
+function drawGroundItems(
+  display: GameDisplay,
+  groundItems: BaseItem[],
+  map: GameMap,
+  viewport: { x: number; y: number },
+  visibleCells: ReadonlySet<number>,
+): void {
   for (const item of groundItems) {
     const screenX = item.x - viewport.x;
     const screenY = item.y - viewport.y;
     if (
-      screenX >= 0 &&
-      screenX < VIEWPORT_WIDTH &&
-      screenY >= 0 &&
-      screenY < VIEWPORT_HEIGHT &&
+      isInViewport(screenX, screenY) &&
       visibleCells.has(item.y * map.width + item.x)
     ) {
       display.draw(screenX, screenY + PLAY_AREA_TOP, item.glyph, "#ffd54f", BLACK);
     }
   }
+}
 
+function isInViewport(screenX: number, screenY: number): boolean {
+  return (
+    screenX >= 0 &&
+    screenX < VIEWPORT_WIDTH &&
+    screenY >= 0 &&
+    screenY < VIEWPORT_HEIGHT
+  );
+}
+
+function drawPlayer(
+  display: GameDisplay,
+  player: Player,
+  viewport: { x: number; y: number },
+): void {
   display.draw(
     player.x - viewport.x,
     player.y - viewport.y + PLAY_AREA_TOP,
@@ -260,8 +318,101 @@ export function drawGame(
     WHITE,
     BLACK,
   );
-  drawRow(display, SEPARATOR_ROW, "=".repeat(VIEWPORT_WIDTH), WHITE, BLACK);
+}
 
+function drawLookCursor(
+  display: GameDisplay,
+  state: GameRenderState,
+  viewport: { x: number; y: number },
+  visibleCells: ReadonlySet<number>,
+  exploredCells: ReadonlySet<number>,
+): void {
+  const { map, player, creatures, lookCursor } = state;
+  if (!lookCursor) {
+    return;
+  }
+  const { x, y } = lookCursor;
+  const cell = map.cells[x]?.[y];
+  const visibility =
+    cell === undefined
+      ? "unseen"
+      : getCellVisibility(visibleCells, exploredCells, map.width, x, y);
+  const tile = getTileAppearance(cell, visibility);
+  const creature = creatures.find(
+    (candidate) =>
+      candidate.x === x &&
+      candidate.y === y &&
+      visibleCells.has(candidate.y * map.width + candidate.x),
+  );
+  const item = (state.groundItems ?? []).find(
+    (candidate) =>
+      candidate.x === x &&
+      candidate.y === y &&
+      visibleCells.has(candidate.y * map.width + candidate.x),
+  );
+  const glyph =
+    player.x === x && player.y === y
+      ? player.glyph
+      : item?.glyph ?? creature?.glyph ?? tile.glyph;
+
+  display.draw(
+    x - viewport.x,
+    y - viewport.y + PLAY_AREA_TOP,
+    glyph,
+    BLACK,
+    WHITE,
+  );
+}
+
+function drawBottomPanel(display: GameDisplay, state: GameRenderState): void {
+  if (state.lookCursor) {
+    drawLookInformation(display, state, state.lookCursor);
+    return;
+  }
+
+  drawLogMessages(display, state.turn, state.logMessages);
+}
+
+function drawLookInformation(
+  display: GameDisplay,
+  state: GameRenderState,
+  cursor: { x: number; y: number },
+): void {
+  const { x, y } = cursor;
+  const item = (state.groundItems ?? []).find(
+    (candidate) => candidate.x === x && candidate.y === y,
+  );
+  const creature = state.creatures.find(
+    (candidate) => candidate.x === x && candidate.y === y,
+  );
+  const creatureDescription =
+    state.player.x === x && state.player.y === y
+      ? "it's you"
+      : creature?.name ?? "none";
+  const cell = state.map.cells[x]?.[y];
+  drawRow(display, LOG_START_ROW, `Item: ${item?.name ?? "none"}`, WHITE, BLACK);
+  drawRow(
+    display,
+    LOG_START_ROW + 1,
+    `Creature: ${creatureDescription}`,
+    WHITE,
+    BLACK,
+  );
+  drawRow(
+    display,
+    LOG_START_ROW + 2,
+    `Landscape: ${getLandscapeName(cell)}`,
+    WHITE,
+    BLACK,
+  );
+  drawRow(display, LOG_START_ROW + 3, "", WHITE, BLACK);
+}
+
+function drawLogMessages(
+  display: GameDisplay,
+  turn: number,
+  logMessages: LogMessage[],
+): void {
   for (let index = 0; index < LOG_LINE_COUNT; index += 1) {
     const message = logMessages[index];
     drawRow(
@@ -271,6 +422,25 @@ export function drawGame(
       message ? getLogMessageColor(message, turn) : WHITE,
       BLACK,
     );
+  }
+}
+
+function getLandscapeName(cell: MapCell | undefined): string {
+  switch (cell) {
+    case FLOOR:
+      return "dirt";
+    case WALL:
+      return "wall";
+    case LOW_GRASS:
+      return "low grass";
+    case TALL_GRASS:
+      return "tall grass";
+    case SHRUB:
+      return "shrub";
+    case SMALL_TREE:
+      return "small tree";
+    default:
+      return "unknown";
   }
 }
 

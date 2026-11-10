@@ -195,6 +195,65 @@ describe("drawGame", () => {
     ).toBe(true);
   });
 
+  it("shows descriptions and highlights the cursor in look mode", () => {
+    const display = new RecordingDisplay();
+    const map = createRoomMap(6, 6, () => 0.25);
+    const player = createPlayer(map);
+    const cursor = { x: player.x, y: player.y };
+    map.cells[cursor.x][cursor.y] = LOW_GRASS;
+
+    const state = {
+      map,
+      player,
+      creatures: [
+        { x: cursor.x, y: cursor.y, glyph: "d", name: "dummy", health: 10 },
+      ],
+      groundItems: [
+        { name: "health potion", glyph: "!", x: cursor.x, y: cursor.y },
+      ],
+      turn: 8,
+      logMessages: Array.from({ length: LOG_LINE_COUNT }, (_, index) => ({
+        text: index === LOG_LINE_COUNT - 1 ? "Stale log" : "Message",
+        turn: 8,
+      })),
+    };
+    drawGame(display, state);
+    display.calls = [];
+    drawGame(display, { ...state, lookCursor: cursor });
+
+    const rowText = (y: number): string =>
+      display.calls
+        .filter((call) => call.y === y)
+        .sort((first, second) => first.x - second.x)
+        .map(({ glyph }) => glyph)
+        .join("");
+
+    expect(rowText(0).trimEnd()).toBe(
+      "Look Mode (move cursor with arrow keys)",
+    );
+    expect(rowText(VIEWPORT_HEIGHT + 2).trimEnd()).toBe("Item: health potion");
+    expect(rowText(VIEWPORT_HEIGHT + 3).trimEnd()).toBe("Creature: it's you");
+    expect(rowText(VIEWPORT_HEIGHT + 4).trimEnd()).toBe("Landscape: low grass");
+    expect(rowText(VIEWPORT_HEIGHT + 5).trim()).toBe("");
+    expect(
+      display.calls.some(
+        ({ x, y, glyph }) =>
+          x === 0 && y === VIEWPORT_HEIGHT + 5 && glyph === " ",
+      ),
+    ).toBe(true);
+    expect(
+      display.calls
+        .filter(({ x, y }) => x === cursor.x && y === cursor.y + 1)
+        .slice(-1)[0],
+    ).toEqual({
+      x: cursor.x,
+      y: cursor.y + 1,
+      glyph: player.glyph,
+      foreground: "#000000",
+      background: "#ffffff",
+    });
+  });
+
   it("shows current, explored, and unseen cells distinctly", () => {
     const display = new RecordingDisplay();
     const exploredCells = new Set<number>();
