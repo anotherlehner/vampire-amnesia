@@ -64,4 +64,22 @@ describe("MessageLog", () => {
     expect(getLogMessageColor(message, 10)).toBe(LOG_MESSAGE_COLORS.dimmest);
     expect(getLogMessageColor(message, 12)).toBe(LOG_MESSAGE_COLORS.dimmest);
   });
+
+  it("uses message-specific colors and highlights combat damage numbers", () => {
+    const log = new MessageLog();
+    log.add("Welcome to Vampire Amnesia", 1, "welcome");
+    log.add("You take 1 damage, dummy takes 5 damage", 1, "combat");
+    log.add("Picked up health potion", 1);
+    const [pickup, combat, welcome] = log.getVisibleMessages(1, 3);
+
+    expect(getLogMessageColor(welcome, 1, 0)).toBe(LOG_MESSAGE_COLORS.welcome);
+    expect(getLogMessageColor(combat, 1, 0)).toBe(LOG_MESSAGE_COLORS.combat);
+    expect(
+      getLogMessageColor(combat, combat.turn, combat.text.indexOf("1")),
+    ).toBe(LOG_MESSAGE_COLORS.damage);
+    expect(
+      getLogMessageColor(combat, combat.turn, combat.text.indexOf("5")),
+    ).toBe(LOG_MESSAGE_COLORS.damage);
+    expect(getLogMessageColor(pickup, 1, 0)).toBe(LOG_MESSAGE_COLORS.bright);
+  });
 });

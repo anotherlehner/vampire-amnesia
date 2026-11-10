@@ -76,7 +76,7 @@ function start(target: HTMLElement | string): void {
         turn: 1,
       };
       gameStarted = true;
-      log.add("Welcome to Vampire Amnesia", game.turn);
+      log.add("Welcome to Vampire Amnesia", game.turn, "welcome");
       renderGame();
       return;
     }
@@ -185,9 +185,10 @@ function start(target: HTMLElement | string): void {
       log.add(
         `You take ${damageToPlayer} damage, ${creatureName} takes ${damageToCreature} damage`,
         game.turn,
+        "combat",
       );
       if (creatureDied) {
-        log.add(`The ${creatureName} dies`, game.turn);
+        log.add(`The ${creatureName} dies`, game.turn, "combat");
       }
     }
     renderGame();

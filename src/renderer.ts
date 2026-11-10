@@ -415,13 +415,20 @@ function drawLogMessages(
 ): void {
   for (let index = 0; index < LOG_LINE_COUNT; index += 1) {
     const message = logMessages[index];
-    drawRow(
-      display,
-      LOG_START_ROW + index,
-      message?.text ?? "",
-      message ? getLogMessageColor(message, turn) : WHITE,
-      BLACK,
-    );
+    if (!message) {
+      drawRow(display, LOG_START_ROW + index, "", WHITE, BLACK);
+      continue;
+    }
+
+    for (let column = 0; column < VIEWPORT_WIDTH; column += 1) {
+      display.draw(
+        column,
+        LOG_START_ROW + index,
+        message.text[column] ?? " ",
+        getLogMessageColor(message, turn, column),
+        BLACK,
+      );
+    }
   }
 }
 

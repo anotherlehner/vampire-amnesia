@@ -18,6 +18,7 @@ import {
   GameDisplay,
   LOG_LINE_COUNT,
 } from "../src/renderer";
+import { LOG_MESSAGE_COLORS } from "../src/messageLog";
 
 interface DrawCall {
   x: number;
@@ -193,6 +194,36 @@ describe("drawGame", () => {
           foreground === "#a0a0a0",
       ),
     ).toBe(true);
+  });
+
+  it("colors welcome and combat messages while keeping pickups at the default", () => {
+    const display = new RecordingDisplay();
+    const map = createRoomMap(6, 6, () => 0.25);
+    const player = createPlayer(map);
+    const combatText = "You take 1 damage, dummy takes 5 damage";
+
+    drawGame(display, {
+      map,
+      player,
+      creatures: [],
+      turn: 1,
+      logMessages: [
+        { text: "Welcome to Vampire Amnesia", turn: 1, kind: "welcome" },
+        { text: combatText, turn: 1, kind: "combat" },
+        { text: "Picked up health potion", turn: 1 },
+      ],
+    });
+
+    const colorAt = (row: number, column: number): string | undefined =>
+      display.calls.find(
+        ({ x, y }) => x === column && y === VIEWPORT_HEIGHT + row + 2,
+      )?.foreground;
+
+    expect(colorAt(0, 0)).toBe(LOG_MESSAGE_COLORS.welcome);
+    expect(colorAt(1, 0)).toBe(LOG_MESSAGE_COLORS.combat);
+    expect(colorAt(1, combatText.indexOf("1"))).toBe(LOG_MESSAGE_COLORS.damage);
+    expect(colorAt(1, combatText.indexOf("5"))).toBe(LOG_MESSAGE_COLORS.damage);
+    expect(colorAt(2, 0)).toBe(LOG_MESSAGE_COLORS.bright);
   });
 
   it("shows descriptions and highlights the cursor in look mode", () => {
