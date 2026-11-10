@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  blocksMovementOrVision,
   createPlayer,
   createHealthPotion,
   createRoomMap,
   createDummy,
+  createCreatures,
+  CELLULAR_CREATURES_PER_TYPE,
   Creature,
   FLOOR,
   getInventoryEntries,
@@ -191,6 +194,89 @@ describe("createDummy", () => {
   });
 });
 
+describe("createCreatures", () => {
+  it("creates one of each creature type with the specified stats", () => {
+    const map = createRoomMap();
+    const player = createPlayer(map);
+    const creatures = createCreatures(map, player, 1, () => 0);
+
+    expect(creatures).toMatchObject([
+      {
+        name: "Monkey",
+        glyph: "m",
+        health: 15,
+        maxHealth: 15,
+        damage: 4,
+        movement: "walking",
+      },
+      {
+        name: "Ape",
+        glyph: "A",
+        health: 30,
+        maxHealth: 30,
+        damage: 6,
+        movement: "walking",
+      },
+      {
+        name: "Gargoyle",
+        glyph: "G",
+        health: 10,
+        maxHealth: 10,
+        damage: 6,
+        movement: "flying",
+      },
+      {
+        name: "Tortoise",
+        glyph: "t",
+        health: 30,
+        maxHealth: 30,
+        damage: 0,
+        movement: "walking",
+      },
+    ]);
+
+    const positions = creatures.map(({ x, y }) => `${x},${y}`);
+    expect(new Set(positions).size).toBe(creatures.length);
+    expect(positions).not.toContain(`${player.x},${player.y}`);
+    for (const creature of creatures) {
+      expect(blocksMovementOrVision(map.cells[creature.x][creature.y])).toBe(
+        false,
+      );
+    }
+  });
+
+  it("creates multiple dispersed creatures per type when requested", () => {
+    const map = createRoomMap();
+    const player = createPlayer(map);
+    const creatures = createCreatures(
+      map,
+      player,
+      CELLULAR_CREATURES_PER_TYPE,
+      () => 0.5,
+    );
+
+    expect(creatures).toHaveLength(40);
+    for (const name of ["Monkey", "Ape", "Gargoyle", "Tortoise"]) {
+      expect(creatures.filter((creature) => creature.name === name)).toHaveLength(
+        CELLULAR_CREATURES_PER_TYPE,
+      );
+    }
+  });
+
+  it("uses each creature's damage when the player bumps into it", () => {
+    const map = createRoomMap();
+    const player = createPlayer(map);
+    map.cells[player.x + 1][player.y] = FLOOR;
+    const creatures = createCreatures(map, player, 1, () => 0);
+
+    for (const creature of creatures) {
+      const target = { ...creature, x: player.x + 1, y: player.y };
+      const result = movePlayer({ ...player }, map, "right", [target]);
+      expect(result.combatDamage?.damageToPlayer).toBe(creature.damage);
+    }
+  });
+});
+
 describe("getViewportOffset", () => {
   it("keeps the player centered while the viewport can scroll", () => {
     const map = createRoomMap();
@@ -287,6 +373,9 @@ describe("movePlayer", () => {
       glyph: "d",
       name: "dummy",
       health: 10,
+      maxHealth: 10,
+      damage: 1,
+      movement: "walking",
     };
 
     const firstHit = movePlayer(player, map, "right", [dummy]);

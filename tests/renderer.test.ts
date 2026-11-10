@@ -97,7 +97,16 @@ describe("drawGame", () => {
     drawGame(display, {
       map,
       player,
-      creatures: [{ x: 1, y: 1, glyph: "d", name: "dummy", health: 10 }],
+      creatures: [{
+        x: 1,
+        y: 1,
+        glyph: "d",
+        name: "dummy",
+        health: 10,
+        maxHealth: 10,
+        damage: 1,
+        movement: "walking" as const,
+      }],
       groundItems: [{ name: "health potion", glyph: "!", x: 4, y: 3 }],
       turn: 1,
       logMessages: [{ text: "Welcome", turn: 1 }],
@@ -284,7 +293,16 @@ describe("drawGame", () => {
       map,
       player,
       creatures: [
-        { x: cursor.x, y: cursor.y, glyph: "d", name: "dummy", health: 10 },
+        {
+          x: cursor.x,
+          y: cursor.y,
+          glyph: "d",
+          name: "dummy",
+          health: 10,
+          maxHealth: 10,
+          damage: 1,
+          movement: "walking" as const,
+        },
       ],
       groundItems: [
         { name: "health potion", glyph: "!", x: cursor.x, y: cursor.y },

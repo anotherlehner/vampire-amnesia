@@ -62,7 +62,46 @@ export interface Creature {
   glyph: string;
   name: string;
   health: number;
+  maxHealth: number;
+  damage: number;
+  movement: "walking" | "flying";
 }
+
+export const CELLULAR_CREATURES_PER_TYPE = 10;
+
+const CREATURE_TYPES: Omit<
+  Creature,
+  "x" | "y" | "health"
+>[] = [
+  {
+    glyph: "m",
+    name: "Monkey",
+    maxHealth: 15,
+    damage: 4,
+    movement: "walking",
+  },
+  {
+    glyph: "A",
+    name: "Ape",
+    maxHealth: 30,
+    damage: 6,
+    movement: "walking",
+  },
+  {
+    glyph: "G",
+    name: "Gargoyle",
+    maxHealth: 10,
+    damage: 6,
+    movement: "flying",
+  },
+  {
+    glyph: "t",
+    name: "Tortoise",
+    maxHealth: 30,
+    damage: 0,
+    movement: "walking",
+  },
+];
 
 export interface CombatDamage {
   creatureName: string;
@@ -216,13 +255,78 @@ export function createDummy(map: GameMap, player: Player): Creature {
           Math.abs(x - player.x) + Math.abs(y - player.y) === distance &&
           !blocksMovementOrVision(map.cells[x][y])
         ) {
-          return { x, y, glyph: "d", name: "dummy", health: 10 };
+          return {
+            x,
+            y,
+            glyph: "d",
+            name: "dummy",
+            health: 10,
+            maxHealth: 10,
+            damage: 1,
+            movement: "walking",
+          };
         }
       }
     }
   }
 
   throw new RangeError("Could not place a dummy on the map.");
+}
+
+export function createCreatures(
+  map: GameMap,
+  player: Player,
+  creaturesPerType: number,
+  random: () => number = Math.random,
+  existingCreatures: Creature[] = [],
+): Creature[] {
+  if (!Number.isInteger(creaturesPerType) || creaturesPerType < 0) {
+    throw new RangeError("Creature count must be a non-negative integer.");
+  }
+  if (creaturesPerType === 0) {
+    return [];
+  }
+
+  const occupiedCells = new Set(
+    existingCreatures.map((creature) => `${creature.x},${creature.y}`),
+  );
+  occupiedCells.add(`${player.x},${player.y}`);
+
+  const openCells: { x: number; y: number }[] = [];
+  for (let x = 1; x < map.width - 1; x += 1) {
+    for (let y = 1; y < map.height - 1; y += 1) {
+      if (
+        !blocksMovementOrVision(map.cells[x][y]) &&
+        !occupiedCells.has(`${x},${y}`)
+      ) {
+        openCells.push({ x, y });
+      }
+    }
+  }
+
+  const requiredCells = CREATURE_TYPES.length * creaturesPerType;
+  if (openCells.length < requiredCells) {
+    throw new RangeError("Not enough open map cells to place all creatures.");
+  }
+
+  for (let index = openCells.length - 1; index > 0; index -= 1) {
+    const swapIndex = Math.floor(random() * (index + 1));
+    [openCells[index], openCells[swapIndex]] = [
+      openCells[swapIndex],
+      openCells[index],
+    ];
+  }
+
+  const creatures: Creature[] = [];
+  let cellIndex = 0;
+  for (const type of CREATURE_TYPES) {
+    for (let count = 0; count < creaturesPerType; count += 1) {
+      const { x, y } = openCells[cellIndex];
+      cellIndex += 1;
+      creatures.push({ ...type, x, y, health: type.maxHealth });
+    }
+  }
+  return creatures;
 }
 
 export function getViewportOffset(
@@ -270,7 +374,7 @@ export function movePlayer(
   );
   if (targetCreature) {
     const damageToCreature = Math.min(5, targetCreature.health);
-    const damageToPlayer = Math.min(1, player.health);
+    const damageToPlayer = Math.min(targetCreature.damage, player.health);
     const updatedCreatures = creatures
       .map((creature) =>
         creature === targetCreature

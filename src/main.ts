@@ -4,6 +4,8 @@ import {
   createPlayer,
   createRoomMap,
   createDummy,
+  createCreatures,
+  CELLULAR_CREATURES_PER_TYPE,
   Creature,
   Direction,
   GameMap,
@@ -67,10 +69,20 @@ function start(target: HTMLElement | string): void {
 
       event.preventDefault();
       const player = createPlayer(map);
+      const dummy = event.key === "1" ? createDummy(map, player) : undefined;
       game = {
         map,
         player,
-        creatures: [createDummy(map, player)],
+        creatures: [
+          ...(dummy ? [dummy] : []),
+          ...createCreatures(
+            map,
+            player,
+            event.key === "1" ? 1 : CELLULAR_CREATURES_PER_TYPE,
+            Math.random,
+            dummy ? [dummy] : [],
+          ),
+        ],
         groundItems: [createHealthPotion(player.x + 1, player.y)],
         inventory: [],
         turn: 1,
