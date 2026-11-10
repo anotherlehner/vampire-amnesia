@@ -16,7 +16,7 @@ import {
   pickUpItemsAtPosition,
   useInventoryItem,
   SHRUB,
-  SMALL_TREE,
+  TREE,
   TALL_GRASS,
   VIEWPORT_HEIGHT,
   VIEWPORT_WIDTH,
@@ -180,6 +180,14 @@ describe("createCreatures", () => {
     }
   });
 
+  it("rejects invalid counts and maps without enough open cells", () => {
+    const map = createTestMap(3, 3);
+    const player = createPlayer(map);
+
+    expect(() => createCreatures(map, player, -1)).toThrow(RangeError);
+    expect(() => createCreatures(map, player, 1)).toThrow(RangeError);
+  });
+
   it("uses each creature's damage when the player bumps into it", () => {
     const map = createTestMap();
     const player = createPlayer(map);
@@ -191,6 +199,16 @@ describe("createCreatures", () => {
       const result = movePlayer({ ...player }, map, "right", [target]);
       expect(result.combatDamage?.damageToPlayer).toBe(creature.damage);
     }
+  });
+
+  it("does not reduce player health below zero during a creature attack", () => {
+    const map = createTestMap();
+    const player = createPlayer(map);
+    player.health = 2;
+    const creature = createCreatures(map, player, 1, () => 0)[1];
+    const target = { ...creature, x: player.x + 1, y: player.y };
+
+    expect(movePlayer(player, map, "right", [target]).player.health).toBe(0);
   });
 });
 
@@ -277,7 +295,7 @@ describe("movePlayer", () => {
       });
     }
 
-    map.cells[player.x + 1][player.y] = SMALL_TREE;
+    map.cells[player.x + 1][player.y] = TREE;
     expect(movePlayer(player, map, "right").player).toBe(player);
   });
 

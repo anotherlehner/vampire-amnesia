@@ -6,7 +6,7 @@ import {
   MAP_HEIGHT,
   MAP_WIDTH,
   MapCell,
-  SMALL_TREE,
+  TREE,
   SHRUB,
   TALL_GRASS,
 } from "./game";
@@ -50,7 +50,7 @@ export function createCellularMap(
   cellular.connect(
     (x, y, value) => {
       if (value === 1) {
-        cells[x][y] = SMALL_TREE;
+        cells[x][y] = TREE;
         return;
       }
       cells[x][y] = createGroundTile(random());

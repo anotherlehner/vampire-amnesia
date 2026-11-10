@@ -11,7 +11,7 @@ import {
   MapCell,
   Player,
   SHRUB,
-  SMALL_TREE,
+  TREE,
   TALL_GRASS,
   VIEWPORT_HEIGHT,
   VIEWPORT_WIDTH,
@@ -44,7 +44,7 @@ const TILE_APPEARANCE: Record<
   [LOW_GRASS]: { glyph: ",", foreground: "#8bc34a" },
   [TALL_GRASS]: { glyph: ";", foreground: "#4caf50" },
   [SHRUB]: { glyph: "*", foreground: "#388e3c" },
-  [SMALL_TREE]: { glyph: "T", foreground: "#1b5e20" },
+  [TREE]: { glyph: "T", foreground: "#1b5e20" },
 };
 
 export interface GameDisplay {
@@ -574,8 +574,8 @@ function getLandscapeName(cell: MapCell | undefined): string {
       return "tall grass";
     case SHRUB:
       return "shrub";
-    case SMALL_TREE:
-      return "small tree";
+    case TREE:
+      return "tree";
     default:
       return "unknown";
   }

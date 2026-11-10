@@ -4,7 +4,7 @@ import {
   FLOOR,
   GameMap,
   LOW_GRASS,
-  SMALL_TREE,
+  TREE,
   TALL_GRASS,
   VIEWPORT_HEIGHT,
   VIEWPORT_WIDTH,
@@ -21,6 +21,8 @@ import {
 } from "../src/renderer";
 import { LOG_MESSAGE_COLORS } from "../src/messageLog";
 
+// SKIPPED test: keyboard startup, turn handling, and showWindow responses need
+// a real canvas event target; mocking ROT's browser display would be overly complex.
 interface DrawCall {
   x: number;
   y: number;
@@ -81,6 +83,36 @@ describe("drawGame", () => {
       true,
     );
     expect(rows.size).toBe(3);
+  });
+
+  it("wraps multiline and long words inside the window border", () => {
+    const display = new RecordingDisplay();
+    const longWord = "A".repeat(VIEWPORT_WIDTH);
+    drawWindow(display, `First line\n${longWord}`);
+
+    const rows = new Map<number, Map<number, string>>();
+    for (const { x, y, glyph } of display.calls) {
+      const row = rows.get(y) ?? new Map<number, string>();
+      row.set(x, glyph);
+      rows.set(y, row);
+    }
+    const textRows = [...rows.entries()]
+      .sort(([firstY], [secondY]) => firstY - secondY)
+      .slice(1, -1)
+      .map(([, row]) =>
+        [...row.entries()]
+          .sort(([firstX], [secondX]) => firstX - secondX)
+          .map(([, glyph]) => glyph)
+          .join("")
+          .slice(1, -1)
+          .trim(),
+      );
+
+    expect(textRows).toEqual([
+      "First line",
+      "A".repeat(VIEWPORT_WIDTH - 4),
+      "A".repeat(4),
+    ]);
   });
 
   it("prompts the player to press any key to start", () => {
@@ -479,7 +511,7 @@ describe("drawGame", () => {
     player.x = 20;
     player.y = 20;
     for (let y = 1; y < map.height - 1; y += 1) {
-      map.cells[23][y] = SMALL_TREE;
+      map.cells[23][y] = TREE;
     }
 
     drawGame(display, {

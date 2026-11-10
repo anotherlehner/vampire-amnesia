@@ -8,7 +8,7 @@ export const WALL = 1;
 export const LOW_GRASS = 2;
 export const TALL_GRASS = 3;
 export const SHRUB = 4;
-export const SMALL_TREE = 5;
+export const TREE = 5;
 
 export type MapCell =
   | typeof FLOOR
@@ -16,7 +16,7 @@ export type MapCell =
   | typeof LOW_GRASS
   | typeof TALL_GRASS
   | typeof SHRUB
-  | typeof SMALL_TREE;
+  | typeof TREE;
 
 export interface GameMap {
   width: number;
@@ -62,6 +62,7 @@ export interface Creature {
 }
 
 export const CELLULAR_CREATURES_PER_TYPE = 10;
+const PLAYER_ATTACK_DAMAGE = 5;
 
 const CREATURE_TYPES: Omit<
   Creature,
@@ -113,7 +114,7 @@ export interface PlayerTurnResult {
 export type Direction = "up" | "down" | "left" | "right";
 
 export function blocksMovementOrVision(cell: MapCell): boolean {
-  return cell === WALL || cell === SMALL_TREE;
+  return cell === WALL || cell === TREE;
 }
 
 export function createPlayer(map: GameMap): Player {
@@ -150,20 +151,23 @@ export function pickUpItemsAtPosition(
 }
 
 export function getInventoryEntries(inventory: BaseItem[]): InventoryEntry[] {
-  const groupedItems = new Map<string, BaseItem[]>();
+  const groupedItems = new Map<string, { count: number; item: BaseItem }>();
   for (const item of inventory) {
-    const items = groupedItems.get(item.name) ?? [];
-    items.push(item);
-    groupedItems.set(item.name, items);
+    const group = groupedItems.get(item.name);
+    if (group) {
+      group.count += 1;
+    } else {
+      groupedItems.set(item.name, { count: 1, item });
+    }
   }
 
   return [...groupedItems.entries()]
     .sort(([firstName], [secondName]) => firstName.localeCompare(secondName))
-    .map(([name, items], index) => ({
+    .map(([name, group], index) => ({
       key: String.fromCharCode("a".charCodeAt(0) + index),
       name,
-      count: items.length,
-      item: items[0],
+      count: group.count,
+      item: group.item,
     }));
 }
 
@@ -189,7 +193,6 @@ export function createCreatures(
   player: Player,
   creaturesPerType: number,
   random: () => number = Math.random,
-  existingCreatures: Creature[] = [],
 ): Creature[] {
   if (!Number.isInteger(creaturesPerType) || creaturesPerType < 0) {
     throw new RangeError("Creature count must be a non-negative integer.");
@@ -198,17 +201,12 @@ export function createCreatures(
     return [];
   }
 
-  const occupiedCells = new Set(
-    existingCreatures.map((creature) => `${creature.x},${creature.y}`),
-  );
-  occupiedCells.add(`${player.x},${player.y}`);
-
   const openCells: { x: number; y: number }[] = [];
   for (let x = 1; x < map.width - 1; x += 1) {
     for (let y = 1; y < map.height - 1; y += 1) {
       if (
         !blocksMovementOrVision(map.cells[x][y]) &&
-        !occupiedCells.has(`${x},${y}`)
+        (x !== player.x || y !== player.y)
       ) {
         openCells.push({ x, y });
       }
@@ -220,13 +218,7 @@ export function createCreatures(
     throw new RangeError("Not enough open map cells to place all creatures.");
   }
 
-  for (let index = openCells.length - 1; index > 0; index -= 1) {
-    const swapIndex = Math.floor(random() * (index + 1));
-    [openCells[index], openCells[swapIndex]] = [
-      openCells[swapIndex],
-      openCells[index],
-    ];
-  }
+  shuffleCells(openCells, random);
 
   const creatures: Creature[] = [];
   let cellIndex = 0;
@@ -238,6 +230,16 @@ export function createCreatures(
     }
   }
   return creatures;
+}
+
+function shuffleCells(
+  cells: { x: number; y: number }[],
+  random: () => number,
+): void {
+  for (let index = cells.length - 1; index > 0; index -= 1) {
+    const swapIndex = Math.floor(random() * (index + 1));
+    [cells[index], cells[swapIndex]] = [cells[swapIndex], cells[index]];
+  }
 }
 
 export function getViewportOffset(
@@ -284,30 +286,41 @@ export function movePlayer(
       creature.x === nextPosition.x && creature.y === nextPosition.y,
   );
   if (targetCreature) {
-    const damageToCreature = Math.min(5, targetCreature.health);
-    const damageToPlayer = Math.min(targetCreature.damage, player.health);
-    const updatedCreatures = creatures
-      .map((creature) =>
-        creature === targetCreature
-          ? { ...creature, health: creature.health - damageToCreature }
-          : creature,
-      )
-      .filter((creature) => creature.health > 0);
-
-    return {
-      player: { ...player, health: player.health - damageToPlayer },
-      creatures: updatedCreatures,
-      combatDamage: {
-        creatureName: targetCreature.name,
-        damageToCreature,
-        damageToPlayer,
-        creatureDied: targetCreature.health <= damageToCreature,
-      },
-    };
+    return resolveCreatureCollision(player, creatures, targetCreature);
   }
 
   return {
     player: { ...player, ...nextPosition },
     creatures,
+  };
+}
+
+function resolveCreatureCollision(
+  player: Player,
+  creatures: Creature[],
+  targetCreature: Creature,
+): PlayerTurnResult {
+  const damageToCreature = Math.min(
+    PLAYER_ATTACK_DAMAGE,
+    targetCreature.health,
+  );
+  const damageToPlayer = Math.min(targetCreature.damage, player.health);
+  const updatedCreatures = creatures
+    .map((creature) =>
+      creature === targetCreature
+        ? { ...creature, health: creature.health - damageToCreature }
+        : creature,
+    )
+    .filter((creature) => creature.health > 0);
+
+  return {
+    player: { ...player, health: player.health - damageToPlayer },
+    creatures: updatedCreatures,
+    combatDamage: {
+      creatureName: targetCreature.name,
+      damageToCreature,
+      damageToPlayer,
+      creatureDied: targetCreature.health <= damageToCreature,
+    },
   };
 }

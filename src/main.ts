@@ -156,33 +156,7 @@ function start(target: HTMLElement | string): void {
     }
 
     event.preventDefault();
-    const result = movePlayer(game.player, game.map, direction, game.creatures);
-    game.player = result.player;
-    game.creatures = result.creatures;
-    const pickup = pickUpItemsAtPosition(game.player, game.groundItems);
-    game.groundItems = pickup.remainingItems;
-    game.inventory.push(...pickup.pickedUp);
-    game.turn += 1;
-    log.advanceToTurn(game.turn);
-    for (const item of pickup.pickedUp) {
-      log.add(`Picked up ${item.name}`, game.turn);
-    }
-    if (result.combatDamage) {
-      const {
-        creatureName,
-        damageToCreature,
-        damageToPlayer,
-        creatureDied,
-      } = result.combatDamage;
-      log.add(
-        `You take ${damageToPlayer} damage, ${creatureName} takes ${damageToCreature} damage`,
-        game.turn,
-        "combat",
-      );
-      if (creatureDied) {
-        log.add(`The ${creatureName} dies`, game.turn, "combat");
-      }
-    }
+    game = advancePlayerTurn(game, direction, log);
     renderGame();
     if (game.player.health === 0) {
       gameOver = true;
@@ -217,6 +191,46 @@ function createGameState(): GameState {
     groundItems: [createHealthPotion(player.x + 1, player.y)],
     inventory: [],
     turn: 1,
+  };
+}
+
+function advancePlayerTurn(
+  game: GameState,
+  direction: Direction,
+  log: MessageLog,
+): GameState {
+  const result = movePlayer(game.player, game.map, direction, game.creatures);
+  const pickup = pickUpItemsAtPosition(result.player, game.groundItems);
+  const turn = game.turn + 1;
+
+  log.advanceToTurn(turn);
+  for (const item of pickup.pickedUp) {
+    log.add(`Picked up ${item.name}`, turn);
+  }
+  if (result.combatDamage) {
+    const {
+      creatureName,
+      damageToCreature,
+      damageToPlayer,
+      creatureDied,
+    } = result.combatDamage;
+    log.add(
+      `You take ${damageToPlayer} damage, ${creatureName} takes ${damageToCreature} damage`,
+      turn,
+      "combat",
+    );
+    if (creatureDied) {
+      log.add(`The ${creatureName} dies`, turn, "combat");
+    }
+  }
+
+  return {
+    ...game,
+    player: result.player,
+    creatures: result.creatures,
+    groundItems: pickup.remainingItems,
+    inventory: [...game.inventory, ...pickup.pickedUp],
+    turn,
   };
 }
 

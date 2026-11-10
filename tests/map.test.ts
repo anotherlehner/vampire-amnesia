@@ -7,7 +7,7 @@ import {
   MAP_HEIGHT,
   MAP_WIDTH,
   SHRUB,
-  SMALL_TREE,
+  TREE,
   TALL_GRASS,
 } from "../src/game";
 import { createCellularMap } from "../src/map";
@@ -53,7 +53,7 @@ describe("createCellularMap", () => {
       LOW_GRASS,
       TALL_GRASS,
       SHRUB,
-      SMALL_TREE,
+      TREE,
     ]);
     const walkableCells: string[] = [];
 
@@ -66,7 +66,7 @@ describe("createCellularMap", () => {
         if (!blocksMovementOrVision(cell)) {
           walkableCells.push(`${x},${y}`);
         } else {
-          expect(cell).toBe(SMALL_TREE);
+          expect(cell).toBe(TREE);
         }
       }
     }
