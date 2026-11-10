@@ -45,10 +45,9 @@ grid: a status row at the top, a 60x35 play area that scrolls across the world,
 and a four-row message area at the bottom, separated from the play area by a
 line. The player stays centered in the view while it can scroll and moves
 toward the edge of the view when the map boundary prevents further scrolling.
-At 0 HP, a bordered death window pauses the game; press `r` to restart the
-current map.
-The room test map places one Monkey, Ape, Gargoyle, and Tortoise alongside the
-dummy; the cellular map randomly scatters ten of each new creature type.
+At 0 HP, a bordered death window pauses the game; press `r` to restart.
+The welcome screen starts a new cellular map when any key is pressed; maps
+randomly scatter ten each of Monkeys, Apes, Gargoyles, and Tortoises.
 
 ## Tests
 

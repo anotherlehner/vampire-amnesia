@@ -10,12 +10,6 @@ export const TALL_GRASS = 3;
 export const SHRUB = 4;
 export const SMALL_TREE = 5;
 
-const OBSTACLE_CHANCE = 0.02;
-const DIRT_CHANCE = 0.4;
-const LOW_GRASS_CHANCE = 0.25;
-const TALL_GRASS_CHANCE = 0.17;
-const SHRUB_CHANCE = 0.12;
-
 export type MapCell =
   | typeof FLOOR
   | typeof WALL
@@ -122,63 +116,6 @@ export function blocksMovementOrVision(cell: MapCell): boolean {
   return cell === WALL || cell === SMALL_TREE;
 }
 
-export function createRoomMap(
-  width = MAP_WIDTH,
-  height = MAP_HEIGHT,
-  random: () => number = Math.random,
-): GameMap {
-  if (!Number.isInteger(width) || width < 3) {
-    throw new RangeError("Map width must be an integer of at least 3.");
-  }
-  if (!Number.isInteger(height) || height < 3) {
-    throw new RangeError("Map height must be an integer of at least 3.");
-  }
-
-  const startX = Math.floor(width / 2);
-  const startY = Math.floor(height / 2);
-  const cells = Array.from({ length: width }, (_, x) =>
-    Array.from({ length: height }, (_, y) => {
-      const isPerimeter =
-        x === 0 || y === 0 || x === width - 1 || y === height - 1;
-
-      if (isPerimeter) {
-        return WALL;
-      }
-
-      const nearPlayerStart =
-        Math.abs(x - startX) <= 1 && Math.abs(y - startY) <= 1;
-      if (nearPlayerStart) {
-        return FLOOR;
-      }
-
-      const roll = random();
-      if (roll < OBSTACLE_CHANCE) {
-        return WALL;
-      }
-
-      const terrainRoll = (roll - OBSTACLE_CHANCE) / (1 - OBSTACLE_CHANCE);
-      if (terrainRoll < DIRT_CHANCE) {
-        return FLOOR;
-      }
-      if (terrainRoll < DIRT_CHANCE + LOW_GRASS_CHANCE) {
-        return LOW_GRASS;
-      }
-      if (terrainRoll < DIRT_CHANCE + LOW_GRASS_CHANCE + TALL_GRASS_CHANCE) {
-        return TALL_GRASS;
-      }
-      if (
-        terrainRoll <
-        DIRT_CHANCE + LOW_GRASS_CHANCE + TALL_GRASS_CHANCE + SHRUB_CHANCE
-      ) {
-        return SHRUB;
-      }
-      return SMALL_TREE;
-    }),
-  );
-
-  return { width, height, cells };
-}
-
 export function createPlayer(map: GameMap): Player {
   return {
     x: Math.floor(map.width / 2),
@@ -245,32 +182,6 @@ export function useInventoryItem(
   player.health = Math.min(player.health + 10, player.maxHealth);
   inventory.splice(inventory.indexOf(entry.item), 1);
   return entry.item;
-}
-
-export function createDummy(map: GameMap, player: Player): Creature {
-  for (let distance = 1; distance < map.width + map.height; distance += 1) {
-    for (let x = 1; x < map.width - 1; x += 1) {
-      for (let y = 1; y < map.height - 1; y += 1) {
-        if (
-          Math.abs(x - player.x) + Math.abs(y - player.y) === distance &&
-          !blocksMovementOrVision(map.cells[x][y])
-        ) {
-          return {
-            x,
-            y,
-            glyph: "d",
-            name: "dummy",
-            health: 10,
-            maxHealth: 10,
-            damage: 1,
-            movement: "walking",
-          };
-        }
-      }
-    }
-  }
-
-  throw new RangeError("Could not place a dummy on the map.");
 }
 
 export function createCreatures(

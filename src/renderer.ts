@@ -236,10 +236,7 @@ function wrapWindowText(text: string, maxWidth: number): string[] {
 export function drawWelcomeScreen(display: GameDisplay): void {
   clearScreen(display);
   drawCenteredRow(display, 13, "WELCOME TO VAMPIRE AMNESIA", WHITE);
-  drawCenteredRow(display, 17, "Choose a map:", WHITE);
-  drawCenteredRow(display, 19, "1) Test using the single room", WHITE);
-  drawCenteredRow(display, 21, "2) Cellular map", WHITE);
-  drawCenteredRow(display, 24, "Press 1 or 2 to begin", WHITE);
+  drawCenteredRow(display, 20, "Press any key to start", WHITE);
 }
 
 export function drawInventoryScreen(

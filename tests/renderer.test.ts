@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   createPlayer,
-  createRoomMap,
   FLOOR,
+  GameMap,
   LOW_GRASS,
   SMALL_TREE,
   TALL_GRASS,
@@ -43,6 +43,17 @@ class RecordingDisplay implements GameDisplay {
   }
 }
 
+function createTestMap(width = 100, height = 100): GameMap {
+  const cells = Array.from({ length: width }, (_, x) =>
+    Array.from({ length: height }, (_, y) =>
+      x === 0 || y === 0 || x === width - 1 || y === height - 1
+        ? WALL
+        : FLOOR,
+    ),
+  );
+  return { width, height, cells };
+}
+
 describe("drawGame", () => {
   it("draws centered text in a bordered gray window", () => {
     const display = new RecordingDisplay();
@@ -72,25 +83,22 @@ describe("drawGame", () => {
     expect(rows.size).toBe(3);
   });
 
-  it("shows the welcome message and both map options on one screen", () => {
+  it("prompts the player to press any key to start", () => {
     const display = new RecordingDisplay();
     drawWelcomeScreen(display);
 
     const renderedText = display.calls
-      .filter(({ y }) => [13, 17, 19, 21, 24].includes(y))
+      .filter(({ y }) => [13, 20].includes(y))
       .map(({ glyph }) => glyph)
       .join("");
 
     expect(renderedText).toContain("WELCOME TO VAMPIRE AMNESIA");
-    expect(renderedText).toContain("Choose a map:");
-    expect(renderedText).toContain("1) Test using the single room");
-    expect(renderedText).toContain("2) Cellular map");
-    expect(renderedText).toContain("Press 1 or 2 to begin");
+    expect(renderedText).toContain("Press any key to start");
   });
 
   it("lists inventory items and gives the return control", () => {
     const display = new RecordingDisplay();
-    const player = createPlayer(createRoomMap());
+    const player = createPlayer(createTestMap());
     player.health = 20;
     drawInventoryScreen(
       display,
@@ -120,7 +128,7 @@ describe("drawGame", () => {
 
   it("draws the HUD, terrain, player, and four log rows", () => {
     const display = new RecordingDisplay();
-    const map = createRoomMap(6, 6, () => 0.25);
+    const map = createTestMap(6, 6);
     const player = createPlayer(map);
 
     drawGame(display, {
@@ -129,8 +137,8 @@ describe("drawGame", () => {
       creatures: [{
         x: 1,
         y: 1,
-        glyph: "d",
-        name: "dummy",
+        glyph: "m",
+        name: "Monkey",
         health: 10,
         maxHealth: 10,
         damage: 1,
@@ -161,7 +169,7 @@ describe("drawGame", () => {
     ).toBe(true);
     expect(
       display.calls.some(
-        ({ glyph, foreground }) => glyph === "d" && foreground === "#ffffff",
+        ({ glyph, foreground }) => glyph === "m" && foreground === "#ffffff",
       ),
     ).toBe(true);
     expect(display.calls).toContainEqual({
@@ -185,7 +193,7 @@ describe("drawGame", () => {
 
   it("shows a ten-column health bar with green health and red damage", () => {
     const display = new RecordingDisplay();
-    const map = createRoomMap(6, 6, () => 0.25);
+    const map = createTestMap(6, 6);
     const player = createPlayer(map);
     const state = {
       map,
@@ -231,7 +239,7 @@ describe("drawGame", () => {
 
   it("renders terrain and recent log messages with their colors", () => {
     const display = new RecordingDisplay();
-    const map = createRoomMap(6, 6, () => 0.25);
+    const map = createTestMap(6, 6);
     map.cells[1][1] = WALL;
     map.cells[2][1] = LOW_GRASS;
     map.cells[3][1] = TALL_GRASS;
@@ -283,9 +291,9 @@ describe("drawGame", () => {
 
   it("colors welcome and combat messages while keeping pickups at the default", () => {
     const display = new RecordingDisplay();
-    const map = createRoomMap(6, 6, () => 0.25);
+    const map = createTestMap(6, 6);
     const player = createPlayer(map);
-    const combatText = "You take 1 damage, dummy takes 5 damage";
+    const combatText = "You take 1 damage, Monkey takes 5 damage";
 
     drawGame(display, {
       map,
@@ -313,7 +321,7 @@ describe("drawGame", () => {
 
   it("shows descriptions and highlights the cursor in look mode", () => {
     const display = new RecordingDisplay();
-    const map = createRoomMap(6, 6, () => 0.25);
+    const map = createTestMap(6, 6);
     const player = createPlayer(map);
     const cursor = { x: player.x, y: player.y };
     map.cells[cursor.x][cursor.y] = LOW_GRASS;
@@ -325,8 +333,8 @@ describe("drawGame", () => {
         {
           x: cursor.x,
           y: cursor.y,
-          glyph: "d",
-          name: "dummy",
+          glyph: "m",
+          name: "Monkey",
           health: 10,
           maxHealth: 10,
           damage: 1,
@@ -382,7 +390,7 @@ describe("drawGame", () => {
   it("shows current, explored, and unseen cells distinctly", () => {
     const display = new RecordingDisplay();
     const exploredCells = new Set<number>();
-    const map = createRoomMap(80, 50, () => 0.25);
+    const map = createTestMap(80, 50);
     const player = createPlayer(map);
     player.x = 20;
     player.y = 20;
@@ -432,7 +440,7 @@ describe("drawGame", () => {
 
   it("shows blocking walls and hides cells behind them", () => {
     const display = new RecordingDisplay();
-    const map = createRoomMap(60, 40, () => 0.25);
+    const map = createTestMap(60, 40);
     const player = createPlayer(map);
     player.x = 20;
     player.y = 20;
@@ -466,7 +474,7 @@ describe("drawGame", () => {
 
   it("shows blocking trees and hides cells behind them", () => {
     const display = new RecordingDisplay();
-    const map = createRoomMap(60, 40, () => 0.25);
+    const map = createTestMap(60, 40);
     const player = createPlayer(map);
     player.x = 20;
     player.y = 20;

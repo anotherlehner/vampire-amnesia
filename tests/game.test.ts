@@ -3,12 +3,10 @@ import {
   blocksMovementOrVision,
   createPlayer,
   createHealthPotion,
-  createRoomMap,
-  createDummy,
   createCreatures,
   CELLULAR_CREATURES_PER_TYPE,
-  Creature,
   FLOOR,
+  GameMap,
   getInventoryEntries,
   getViewportOffset,
   LOW_GRASS,
@@ -25,89 +23,20 @@ import {
   WALL,
 } from "../src/game";
 
-describe("createRoomMap", () => {
-  it("creates a 100 by 100 map in x/y order", () => {
-    const map = createRoomMap();
-
-    expect(MAP_WIDTH).toBe(100);
-    expect(MAP_HEIGHT).toBe(100);
-    expect(map.width).toBe(MAP_WIDTH);
-    expect(map.height).toBe(MAP_HEIGHT);
-    expect(map.cells).toHaveLength(MAP_WIDTH);
-    expect(map.cells[0]).toHaveLength(MAP_HEIGHT);
-  });
-
-  it("creates a wall perimeter and dirt floor without obstacles", () => {
-    const map = createRoomMap(MAP_WIDTH, MAP_HEIGHT, () => 0.25);
-
-    for (let x = 0; x < map.width; x += 1) {
-      for (let y = 0; y < map.height; y += 1) {
-        const isPerimeter =
-          x === 0 ||
-          y === 0 ||
-          x === map.width - 1 ||
-          y === map.height - 1;
-
-        expect(map.cells[x][y]).toBe(isPerimeter ? WALL : FLOOR);
-      }
-    }
-  });
-
-  it("randomly assigns each flora type to open room cells", () => {
-    const terrainRolls = [
-      { randomValue: 0.21, terrain: FLOOR },
-      { randomValue: 0.5, terrain: LOW_GRASS },
-      { randomValue: 0.7, terrain: TALL_GRASS },
-      { randomValue: 0.9, terrain: SHRUB },
-      { randomValue: 0.98, terrain: SMALL_TREE },
-    ];
-
-    for (const { randomValue, terrain } of terrainRolls) {
-      const map = createRoomMap(6, 6, () => randomValue);
-      expect(map.cells[1][1]).toBe(terrain);
-    }
-  });
-
-  it("scatters obstacles at 2% density while keeping the start clear", () => {
-    let randomCall = 0;
-    const map = createRoomMap(MAP_WIDTH, MAP_HEIGHT, () => {
-      const value = randomCall % 50 === 0 ? 0.01 : 0.02;
-      randomCall += 1;
-      return value;
-    });
-    const startX = Math.floor(map.width / 2);
-    const startY = Math.floor(map.height / 2);
-    const interiorObstacleCount = map.cells.reduce(
-      (count, column, x) =>
-        count +
-        column.filter(
-          (cell, y) =>
-            cell === WALL &&
-            x > 0 &&
-            x < map.width - 1 &&
-            y > 0 &&
-            y < map.height - 1,
-        ).length,
-      0,
-    );
-
-    expect(interiorObstacleCount).toBe(Math.ceil((98 * 98 - 9) / 50));
-    for (let x = startX - 1; x <= startX + 1; x += 1) {
-      for (let y = startY - 1; y <= startY + 1; y += 1) {
-        expect(map.cells[x][y]).toBe(FLOOR);
-      }
-    }
-  });
-
-  it("rejects dimensions too small to contain an interior floor", () => {
-    expect(() => createRoomMap(2, MAP_HEIGHT)).toThrow(RangeError);
-    expect(() => createRoomMap(MAP_WIDTH, 2)).toThrow(RangeError);
-  });
-});
+function createTestMap(width = MAP_WIDTH, height = MAP_HEIGHT): GameMap {
+  const cells = Array.from({ length: width }, (_, x) =>
+    Array.from({ length: height }, (_, y) =>
+      x === 0 || y === 0 || x === width - 1 || y === height - 1
+        ? WALL
+        : FLOOR,
+    ),
+  );
+  return { width, height, cells };
+}
 
 describe("createPlayer", () => {
   it("places the player at the world center", () => {
-    expect(createPlayer(createRoomMap())).toEqual({
+    expect(createPlayer(createTestMap())).toEqual({
       x: 50,
       y: 50,
       glyph: "@",
@@ -119,7 +48,7 @@ describe("createPlayer", () => {
 
 describe("items", () => {
   it("creates health potions and picks up items on the player's cell", () => {
-    const player = createPlayer(createRoomMap());
+    const player = createPlayer(createTestMap());
     const potion = createHealthPotion(player.x + 1, player.y);
     const otherPotion = createHealthPotion(player.x + 2, player.y);
 
@@ -142,7 +71,7 @@ describe("items", () => {
   });
 
   it("sorts and counts inventory items, then uses one by its letter key", () => {
-    const player = createPlayer(createRoomMap());
+    const player = createPlayer(createTestMap());
     player.health = 12;
     const potions = [
       createHealthPotion(1, 1),
@@ -171,7 +100,7 @@ describe("items", () => {
   });
 
   it("does not heal above maximum health or use an invalid key", () => {
-    const player = createPlayer(createRoomMap());
+    const player = createPlayer(createTestMap());
     const potion = createHealthPotion(1, 1);
     const inventory = [potion];
 
@@ -182,21 +111,9 @@ describe("items", () => {
   });
 });
 
-describe("createDummy", () => {
-  it("creates a 10-health dummy on an open tile", () => {
-    const map = createRoomMap();
-    const player = createPlayer(map);
-    const dummy = createDummy(map, player);
-
-    expect(dummy).toMatchObject({ glyph: "d", health: 10 });
-    expect(map.cells[dummy.x][dummy.y]).not.toBe(WALL);
-    expect(dummy.x === player.x && dummy.y === player.y).toBe(false);
-  });
-});
-
 describe("createCreatures", () => {
   it("creates one of each creature type with the specified stats", () => {
-    const map = createRoomMap();
+    const map = createTestMap();
     const player = createPlayer(map);
     const creatures = createCreatures(map, player, 1, () => 0);
 
@@ -207,7 +124,7 @@ describe("createCreatures", () => {
         health: 15,
         maxHealth: 15,
         damage: 4,
-        movement: "walking",
+        movement: "walking" as const,
       },
       {
         name: "Ape",
@@ -246,7 +163,7 @@ describe("createCreatures", () => {
   });
 
   it("creates multiple dispersed creatures per type when requested", () => {
-    const map = createRoomMap();
+    const map = createTestMap();
     const player = createPlayer(map);
     const creatures = createCreatures(
       map,
@@ -264,7 +181,7 @@ describe("createCreatures", () => {
   });
 
   it("uses each creature's damage when the player bumps into it", () => {
-    const map = createRoomMap();
+    const map = createTestMap();
     const player = createPlayer(map);
     map.cells[player.x + 1][player.y] = FLOOR;
     const creatures = createCreatures(map, player, 1, () => 0);
@@ -279,7 +196,7 @@ describe("createCreatures", () => {
 
 describe("getViewportOffset", () => {
   it("keeps the player centered while the viewport can scroll", () => {
-    const map = createRoomMap();
+    const map = createTestMap();
     const player = createPlayer(map);
 
     expect(VIEWPORT_WIDTH).toBe(60);
@@ -288,7 +205,7 @@ describe("getViewportOffset", () => {
   });
 
   it("clamps the viewport at map edges and lets the player move off-center", () => {
-    const map = createRoomMap();
+    const map = createTestMap();
 
     expect(
       getViewportOffset(map, {
@@ -319,7 +236,7 @@ describe("getViewportOffset", () => {
 
 describe("movePlayer", () => {
   it("moves one cell in the requested direction", () => {
-    const map = createRoomMap();
+    const map = createTestMap();
     const player = createPlayer(map);
 
     expect(movePlayer(player, map, "right")).toEqual({
@@ -336,7 +253,7 @@ describe("movePlayer", () => {
   });
 
   it("does not move into a wall", () => {
-    const map = createRoomMap(MAP_WIDTH, MAP_HEIGHT, () => 1);
+    const map = createTestMap();
     const player = {
       x: 1,
       y: 1,
@@ -350,7 +267,7 @@ describe("movePlayer", () => {
   });
 
   it("allows movement through grass and shrubs but not trees", () => {
-    const map = createRoomMap(MAP_WIDTH, MAP_HEIGHT, () => 0.25);
+    const map = createTestMap();
     const player = createPlayer(map);
 
     for (const terrain of [LOW_GRASS, TALL_GRASS, SHRUB] as const) {
@@ -365,26 +282,26 @@ describe("movePlayer", () => {
   });
 
   it("damages the player and creature when bumping into a creature", () => {
-    const map = createRoomMap();
+    const map = createTestMap();
     const player = createPlayer(map);
-    const dummy: Creature = {
+    const monkey = {
       x: player.x + 1,
       y: player.y,
-      glyph: "d",
-      name: "dummy",
+      glyph: "m",
+      name: "Monkey",
       health: 10,
-      maxHealth: 10,
-      damage: 1,
-      movement: "walking",
+      maxHealth: 15,
+      damage: 4,
+      movement: "walking" as const,
     };
 
-    const firstHit = movePlayer(player, map, "right", [dummy]);
-    expect(firstHit.player).toMatchObject({ x: player.x, health: 29 });
-    expect(firstHit.creatures).toEqual([{ ...dummy, health: 5 }]);
+    const firstHit = movePlayer(player, map, "right", [monkey]);
+    expect(firstHit.player).toMatchObject({ x: player.x, health: 26 });
+    expect(firstHit.creatures).toEqual([{ ...monkey, health: 5 }]);
     expect(firstHit.combatDamage).toEqual({
-      creatureName: "dummy",
+      creatureName: "Monkey",
       damageToCreature: 5,
-      damageToPlayer: 1,
+      damageToPlayer: 4,
       creatureDied: false,
     });
 
@@ -394,18 +311,18 @@ describe("movePlayer", () => {
       "right",
       firstHit.creatures,
     );
-    expect(secondHit.player.health).toBe(28);
+    expect(secondHit.player.health).toBe(22);
     expect(secondHit.creatures).toEqual([]);
     expect(secondHit.combatDamage).toEqual({
-      creatureName: "dummy",
+      creatureName: "Monkey",
       damageToCreature: 5,
-      damageToPlayer: 1,
+      damageToPlayer: 4,
       creatureDied: true,
     });
   });
 
   it("stops the player at the world boundary", () => {
-    const map = createRoomMap(MAP_WIDTH, MAP_HEIGHT, () => 1);
+    const map = createTestMap();
     const player = {
       x: map.width - 2,
       y: 50,

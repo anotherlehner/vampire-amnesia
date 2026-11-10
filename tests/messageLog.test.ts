@@ -68,7 +68,7 @@ describe("MessageLog", () => {
   it("uses message-specific colors and highlights combat damage numbers", () => {
     const log = new MessageLog();
     log.add("Welcome to Vampire Amnesia", 1, "welcome");
-    log.add("You take 1 damage, dummy takes 5 damage", 1, "combat");
+    log.add("You take 1 damage, Monkey takes 5 damage", 1, "combat");
     log.add("Picked up health potion", 1);
     const [pickup, combat, welcome] = log.getVisibleMessages(1, 3);
 
