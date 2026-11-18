@@ -4087,6 +4087,13 @@ void main() {
   var HEALTH_BAR_WIDTH = 10;
   var HEALTH_GREEN = "#00aa00";
   var HEALTH_RED = "#ff0000";
+  var GAME_START_TIME_SECONDS = 9 * 60 * 60;
+  var GAME_SECONDS_PER_TURN = 10;
+  var SECONDS_PER_DAY = 24 * 60 * 60;
+  var DAY_START_HOUR = 6;
+  var NIGHT_START_HOUR = 18;
+  var DAY_CLOCK_BACKGROUND = "#ffff00";
+  var NIGHT_CLOCK_BACKGROUND = "#800080";
   var PLAY_AREA_TOP = 1;
   var SEPARATOR_ROW = PLAY_AREA_TOP + VIEWPORT_HEIGHT;
   var LOG_START_ROW = SEPARATOR_ROW + 1;
@@ -4288,8 +4295,21 @@ void main() {
     drawPlayerStatusBar(display, state.player, state.turn);
   }
   function drawPlayerStatusBar(display, player, turn) {
-    const statusText = `TICK: ${String(turn).padEnd(10)}          HP: `;
+    const clock = formatGameTime(turn);
+    const statusText = `TIME: ${clock}          HP: `;
     drawRow(display, 0, statusText, BLACK, WHITE);
+    const isDay = isDaytime(turn);
+    const clockBackground = isDay ? DAY_CLOCK_BACKGROUND : NIGHT_CLOCK_BACKGROUND;
+    const clockForeground = isDay ? BLACK : WHITE;
+    for (let index = 0; index < clock.length; index += 1) {
+      display.draw(
+        "TIME: ".length + index,
+        0,
+        clock[index],
+        clockForeground,
+        clockBackground
+      );
+    }
     const healthRatio = player.maxHealth > 0 ? Math.max(0, Math.min(1, player.health / player.maxHealth)) : 0;
     const greenColumns = Math.round(healthRatio * HEALTH_BAR_WIDTH);
     const barStart = statusText.length;
@@ -4307,6 +4327,22 @@ void main() {
       const color = column - barStart < greenColumns ? HEALTH_GREEN : HEALTH_RED;
       display.draw(column, 0, healthText[index], WHITE, color);
     }
+  }
+  function formatGameTime(turn) {
+    const secondsIntoDay = getSecondsIntoDay(turn);
+    const hour24 = Math.floor(secondsIntoDay / 3600);
+    const hour12 = hour24 % 12 || 12;
+    const minutes = Math.floor(secondsIntoDay % 3600 / 60);
+    const seconds = secondsIntoDay % 60;
+    const period = hour24 < 12 ? "AM" : "PM";
+    return `${String(hour12).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")} ${period}`;
+  }
+  function isDaytime(turn) {
+    const hour24 = Math.floor(getSecondsIntoDay(turn) / 3600);
+    return hour24 >= DAY_START_HOUR && hour24 < NIGHT_START_HOUR;
+  }
+  function getSecondsIntoDay(turn) {
+    return (GAME_START_TIME_SECONDS + (turn - 1) * GAME_SECONDS_PER_TURN) % SECONDS_PER_DAY;
   }
   function drawTerrain(display, map, viewport, visibleCells, exploredCells) {
     for (let x = 0; x < VIEWPORT_WIDTH; x += 1) {

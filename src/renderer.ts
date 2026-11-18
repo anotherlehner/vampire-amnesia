@@ -28,6 +28,13 @@ const DIRT_BROWN = "#5c4033";
 const HEALTH_BAR_WIDTH = 10;
 const HEALTH_GREEN = "#00aa00";
 const HEALTH_RED = "#ff0000";
+const GAME_START_TIME_SECONDS = 20 * 60 * 60;
+const GAME_SECONDS_PER_TURN = 10;
+const SECONDS_PER_DAY = 24 * 60 * 60;
+const DAY_START_HOUR = 6;
+const NIGHT_START_HOUR = 18;
+const DAY_CLOCK_BACKGROUND = "#ffff00";
+const NIGHT_CLOCK_BACKGROUND = "#800080";
 const PLAY_AREA_TOP = 1;
 const SEPARATOR_ROW = PLAY_AREA_TOP + VIEWPORT_HEIGHT;
 const LOG_START_ROW = SEPARATOR_ROW + 1;
@@ -329,8 +336,24 @@ function drawPlayerStatusBar(
   player: Player,
   turn: number,
 ): void {
-  const statusText = `TICK: ${String(turn).padEnd(10)}          HP: `;
+  const clock = formatGameTime(turn);
+  const statusText = `TIME: ${clock}          HP: `;
   drawRow(display, 0, statusText, BLACK, WHITE);
+
+  const isDay = isDaytime(turn);
+  const clockBackground = isDay
+    ? DAY_CLOCK_BACKGROUND
+    : NIGHT_CLOCK_BACKGROUND;
+  const clockForeground = isDay ? BLACK : WHITE;
+  for (let index = 0; index < clock.length; index += 1) {
+    display.draw(
+      "TIME: ".length + index,
+      0,
+      clock[index],
+      clockForeground,
+      clockBackground,
+    );
+  }
 
   const healthRatio =
     player.maxHealth > 0
@@ -354,6 +377,29 @@ function drawPlayerStatusBar(
     const color = column - barStart < greenColumns ? HEALTH_GREEN : HEALTH_RED;
     display.draw(column, 0, healthText[index], WHITE, color);
   }
+}
+
+export function formatGameTime(turn: number): string {
+  const secondsIntoDay = getSecondsIntoDay(turn);
+  const hour24 = Math.floor(secondsIntoDay / 3600);
+  const hour12 = hour24 % 12 || 12;
+  const minutes = Math.floor((secondsIntoDay % 3600) / 60);
+  const seconds = secondsIntoDay % 60;
+  const period = hour24 < 12 ? "AM" : "PM";
+
+  return `${String(hour12).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")} ${period}`;
+}
+
+function isDaytime(turn: number): boolean {
+  const hour24 = Math.floor(getSecondsIntoDay(turn) / 3600);
+  return hour24 >= DAY_START_HOUR && hour24 < NIGHT_START_HOUR;
+}
+
+function getSecondsIntoDay(turn: number): number {
+  return (
+    (GAME_START_TIME_SECONDS + (turn - 1) * GAME_SECONDS_PER_TURN) %
+    SECONDS_PER_DAY
+  );
 }
 
 function drawTerrain(

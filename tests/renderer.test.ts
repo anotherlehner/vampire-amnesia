@@ -16,6 +16,7 @@ import {
   drawWindow,
   drawWelcomeScreen,
   FIELD_OF_VIEW_RADIUS,
+  formatGameTime,
   GameDisplay,
   LOG_LINE_COUNT,
 } from "../src/renderer";
@@ -150,12 +151,43 @@ describe("drawGame", () => {
         .sort(([firstX], [secondX]) => firstX - secondX)
         .map(([, glyph]) => glyph)
         .join("");
-    expect(rowText(0)).toContain("TICK: 42");
+    expect(rowText(0)).toContain("TIME: 08:03:25 PM");
+    expect(rowText(0)).not.toContain("TICK:");
     expect(rowText(0)).toContain("HP:");
     expect(rowText(0)).toContain("20/30");
+    expect(
+      display.calls
+        .filter(({ x, y }) => x === "TIME: ".length && y === 0)
+        .slice(-1)[0]?.background,
+    ).toBe("#800080");
     expect(rowText(1).trimEnd()).toBe("Inventory");
     expect(rowText(2)).toBe("=".repeat(VIEWPORT_WIDTH));
     expect(rowText(3).trimEnd()).toBe("(a) health potion x2");
+  });
+
+  it("formats a 12-hour clock that advances five seconds per turn", () => {
+    expect(formatGameTime(1)).toBe("08:00:00 PM");
+    expect(formatGameTime(2)).toBe("08:00:05 PM");
+    expect(formatGameTime(7201)).toBe("06:00:00 AM");
+    expect(formatGameTime(8641)).toBe("08:00:00 AM");
+    expect(formatGameTime(15841)).toBe("06:00:00 PM");
+    expect(formatGameTime(17281)).toBe("08:00:00 PM");
+  });
+
+  it("uses yellow for daytime and purple for nighttime", () => {
+    const display = new RecordingDisplay();
+    const player = createPlayer(createTestMap());
+    const clockBackgroundAt = (turn: number): string | undefined => {
+      display.calls = [];
+      drawInventoryScreen(display, player, turn, []);
+      return display.calls
+        .filter(({ x, y }) => x === "TIME: ".length && y === 0)
+        .slice(-1)[0]?.background;
+    };
+
+    expect(clockBackgroundAt(1)).toBe("#800080");
+    expect(clockBackgroundAt(7201)).toBe("#ffff00");
+    expect(clockBackgroundAt(15841)).toBe("#800080");
   });
 
   it("draws the HUD, terrain, player, and four log rows", () => {
@@ -244,8 +276,7 @@ describe("drawGame", () => {
       player.health = health;
       display.calls = [];
       drawGame(display, state);
-      const barStart = `TICK: ${String(state.turn).padEnd(10)}          HP: `
-        .length;
+      const barStart = `TIME: ${formatGameTime(state.turn)}          HP: `.length;
       const backgrounds = Array.from({ length: 10 }, (_, index) =>
         display.calls
           .filter(({ x, y }) => x === barStart + index && y === 0)
