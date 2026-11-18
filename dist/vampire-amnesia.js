@@ -1,5 +1,53 @@
 "use strict";
 (() => {
+  // src/constants.ts
+  var MAP_WIDTH = 100;
+  var MAP_HEIGHT = 100;
+  var VIEWPORT_WIDTH = 60;
+  var VIEWPORT_HEIGHT = 35;
+  var FLOOR = 0;
+  var WALL = 1;
+  var LOW_GRASS = 2;
+  var TALL_GRASS = 3;
+  var SHRUB = 4;
+  var TREE = 5;
+  var CAVE_ENTRANCE = 6;
+  var STAIRS_UP = 7;
+  var STAIRS_DOWN = 8;
+  var ROCK = 9;
+  var CELLULAR_CREATURES_PER_TYPE = 10;
+  var PLAYER_ATTACK_DAMAGE = 5;
+  var CREATURE_TYPES = [
+    {
+      glyph: "m",
+      name: "Monkey",
+      maxHealth: 15,
+      damage: 4,
+      aiType: "monkey"
+    },
+    {
+      glyph: "A",
+      name: "Ape",
+      maxHealth: 30,
+      damage: 6,
+      aiType: "ape"
+    },
+    {
+      glyph: "G",
+      name: "Gargoyle",
+      maxHealth: 10,
+      damage: 6,
+      aiType: "gargoyle"
+    },
+    {
+      glyph: "t",
+      name: "Tortoise",
+      maxHealth: 30,
+      damage: 1,
+      aiType: "tortoise"
+    }
+  ];
+
   // src/creatureAi.ts
   var STRATEGIES = {
     ape: chooseApeIntent,
@@ -163,56 +211,7 @@
     return Math.abs(firstX - secondX) + Math.abs(firstY - secondY);
   }
 
-  // src/game.ts
-  var MAP_WIDTH = 100;
-  var MAP_HEIGHT = 100;
-  var VIEWPORT_WIDTH = 60;
-  var VIEWPORT_HEIGHT = 35;
-  var FLOOR = 0;
-  var WALL = 1;
-  var LOW_GRASS = 2;
-  var TALL_GRASS = 3;
-  var SHRUB = 4;
-  var TREE = 5;
-  var CAVE_ENTRANCE = 6;
-  var STAIRS_UP = 7;
-  var STAIRS_DOWN = 8;
-  var ROCK = 9;
-  var CELLULAR_CREATURES_PER_TYPE = 10;
-  var PLAYER_ATTACK_DAMAGE = 5;
-  var CREATURE_TYPES = [
-    {
-      glyph: "m",
-      name: "Monkey",
-      maxHealth: 15,
-      damage: 4,
-      aiType: "monkey"
-    },
-    {
-      glyph: "A",
-      name: "Ape",
-      maxHealth: 30,
-      damage: 6,
-      aiType: "ape"
-    },
-    {
-      glyph: "G",
-      name: "Gargoyle",
-      maxHealth: 10,
-      damage: 6,
-      aiType: "gargoyle"
-    },
-    {
-      glyph: "t",
-      name: "Tortoise",
-      maxHealth: 30,
-      damage: 1,
-      aiType: "tortoise"
-    }
-  ];
-  function blocksMovementOrVision(cell) {
-    return cell === WALL || cell === TREE || cell === ROCK;
-  }
+  // src/factory.ts
   function createPlayer(map) {
     return {
       x: Math.floor(map.width / 2),
@@ -231,86 +230,6 @@
       y
     };
   }
-  function takeCreatureTurns(map, player, creatures, random = Math.random, skipCreatureAI) {
-    let updatedPlayer = player;
-    let updatedCreatures = [...creatures];
-    const attacks = [];
-    for (const originalCreature of creatures) {
-      if (originalCreature.ai === skipCreatureAI || updatedPlayer.health <= 0) {
-        continue;
-      }
-      const creature = updatedCreatures.find(
-        (candidate) => candidate.ai === originalCreature.ai
-      );
-      if (!creature) {
-        continue;
-      }
-      const context = {
-        creature,
-        player: updatedPlayer,
-        nearbyPlayer: Math.max(
-          Math.abs(creature.x - updatedPlayer.x),
-          Math.abs(creature.y - updatedPlayer.y)
-        ) <= 1,
-        random,
-        isTree: (x, y) => map.cells[x]?.[y] === TREE,
-        isGround: (x, y) => {
-          const cell = map.cells[x]?.[y];
-          return cell !== void 0 && cell !== WALL && cell !== TREE;
-        },
-        canMoveTo: (x, y, movement) => canCreatureMoveTo(
-          map,
-          updatedPlayer,
-          updatedCreatures,
-          creature,
-          x,
-          y,
-          movement
-        )
-      };
-      const intent = chooseCreatureIntent(context);
-      if (intent.type === "attack") {
-        const damage = Math.min(creature.damage, updatedPlayer.health);
-        if (damage > 0) {
-          updatedPlayer = {
-            ...updatedPlayer,
-            health: updatedPlayer.health - damage
-          };
-          attacks.push({ creatureName: creature.name, damage });
-        }
-      } else if (intent.type === "move") {
-        updatedCreatures = updatedCreatures.map(
-          (candidate) => candidate.ai === creature.ai ? { ...candidate, x: intent.x, y: intent.y } : candidate
-        );
-      }
-    }
-    return {
-      player: updatedPlayer,
-      creatures: updatedCreatures,
-      attacks
-    };
-  }
-  function canCreatureMoveTo(map, player, creatures, creature, x, y, movement) {
-    if (x < 0 || x >= map.width || y < 0 || y >= map.height || x === player.x && y === player.y || isTransitionCell(map.cells[x]?.[y]) || creatures.some(
-      (other) => other.ai !== creature.ai && other.x === x && other.y === y
-    )) {
-      return false;
-    }
-    const cell = map.cells[x][y];
-    if (movement === "flying") {
-      return true;
-    }
-    if (cell === WALL) {
-      return false;
-    }
-    if (cell === ROCK) {
-      return false;
-    }
-    return movement === "tree" ? cell === TREE : cell !== TREE;
-  }
-  function isTransitionCell(cell) {
-    return cell === CAVE_ENTRANCE || cell === STAIRS_UP || cell === STAIRS_DOWN;
-  }
   function createHealthPotion(x, y) {
     return {
       type: "health-potion",
@@ -319,43 +238,6 @@
       x,
       y
     };
-  }
-  function pickUpItemsAtPosition(player, groundItems) {
-    const pickedUp = groundItems.filter(
-      (item) => item.x === player.x && item.y === player.y
-    );
-    const remainingItems = groundItems.filter(
-      (item) => item.x !== player.x || item.y !== player.y
-    );
-    return { pickedUp, remainingItems };
-  }
-  function getInventoryEntries(inventory) {
-    const groupedItems = /* @__PURE__ */ new Map();
-    for (const item of inventory) {
-      const group = groupedItems.get(item.name);
-      if (group) {
-        group.count += 1;
-      } else {
-        groupedItems.set(item.name, { count: 1, item });
-      }
-    }
-    return [...groupedItems.entries()].sort(([firstName], [secondName]) => firstName.localeCompare(secondName)).map(([name, group], index) => ({
-      key: String.fromCharCode("a".charCodeAt(0) + index),
-      name,
-      count: group.count,
-      item: group.item
-    }));
-  }
-  function useInventoryItem(player, inventory, key) {
-    const entry = getInventoryEntries(inventory).find(
-      (candidate) => candidate.key === key.toLowerCase()
-    );
-    if (!entry || !("type" in entry.item) || entry.item.type !== "health-potion") {
-      return null;
-    }
-    player.health = Math.min(player.health + 10, player.maxHealth);
-    inventory.splice(inventory.indexOf(entry.item), 1);
-    return entry.item;
   }
   function createCreatures(map, player, creaturesPerType, random = Math.random) {
     if (!Number.isInteger(creaturesPerType) || creaturesPerType < 0) {
@@ -367,7 +249,8 @@
     const openCells = [];
     for (let x = 1; x < map.width - 1; x += 1) {
       for (let y = 1; y < map.height - 1; y += 1) {
-        if (!blocksMovementOrVision(map.cells[x][y]) && !isTransitionCell(map.cells[x][y]) && (x !== player.x || y !== player.y)) {
+        const cell = map.cells[x][y];
+        if (cell !== WALL && cell !== TREE && cell !== ROCK && cell !== CAVE_ENTRANCE && cell !== STAIRS_UP && cell !== STAIRS_DOWN && (x !== player.x || y !== player.y)) {
           openCells.push({ x, y });
         }
       }
@@ -406,68 +289,6 @@
       const swapIndex = Math.floor(random() * (index + 1));
       [cells[index], cells[swapIndex]] = [cells[swapIndex], cells[index]];
     }
-  }
-  function getViewportOffset(map, player) {
-    return {
-      x: Math.min(
-        Math.max(player.x - Math.floor(VIEWPORT_WIDTH / 2), 0),
-        Math.max(map.width - VIEWPORT_WIDTH, 0)
-      ),
-      y: Math.min(
-        Math.max(player.y - Math.floor(VIEWPORT_HEIGHT / 2), 0),
-        Math.max(map.height - VIEWPORT_HEIGHT, 0)
-      )
-    };
-  }
-  function movePlayer(player, map, direction, creatures = []) {
-    const nextPosition = {
-      up: { x: player.x, y: player.y - 1 },
-      down: { x: player.x, y: player.y + 1 },
-      left: { x: player.x - 1, y: player.y },
-      right: { x: player.x + 1, y: player.y }
-    }[direction];
-    if (nextPosition.x < 0 || nextPosition.x >= map.width || nextPosition.y < 0 || nextPosition.y >= map.height) {
-      return { player, creatures };
-    }
-    const targetCreature = creatures.find(
-      (creature) => creature.x === nextPosition.x && creature.y === nextPosition.y
-    );
-    if (targetCreature) {
-      return resolveCreatureCollision(player, creatures, targetCreature);
-    }
-    if (blocksMovementOrVision(map.cells[nextPosition.x][nextPosition.y])) {
-      return { player, creatures };
-    }
-    return {
-      player: { ...player, ...nextPosition },
-      creatures
-    };
-  }
-  function resolveCreatureCollision(player, creatures, targetCreature) {
-    const damageToCreature = Math.min(
-      PLAYER_ATTACK_DAMAGE,
-      targetCreature.health
-    );
-    const damageToPlayer = Math.min(targetCreature.damage, player.health);
-    const attackedCreature = {
-      ...targetCreature,
-      health: targetCreature.health - damageToCreature,
-      ai: { ...targetCreature.ai, hostile: true, provoked: true }
-    };
-    const updatedCreatures = creatures.map(
-      (creature) => creature === targetCreature ? attackedCreature : creature
-    ).filter((creature) => creature.health > 0);
-    return {
-      player: { ...player, health: player.health - damageToPlayer },
-      creatures: updatedCreatures,
-      attackedCreatureAI: attackedCreature.ai,
-      combatDamage: {
-        creatureName: targetCreature.name,
-        damageToCreature,
-        damageToPlayer,
-        creatureDied: targetCreature.health <= damageToCreature
-      }
-    };
   }
 
   // node_modules/rot-js/lib/rng.js
@@ -4047,6 +3868,636 @@ void main() {
   var F2 = 0.5 * (Math.sqrt(3) - 1);
   var G2 = (3 - Math.sqrt(3)) / 6;
 
+  // src/map.ts
+  var CELLULAR_ITERATIONS = 4;
+  var START_AREA_RADIUS = 1;
+  var DEFAULT_CAVE_ENTRANCE_COUNT = 5;
+  var CAVE_ROOM_COUNT_MIN = 4;
+  var CAVE_ROOM_COUNT_VARIATION = 3;
+  var CAVE_ROCK_CHANCE = 0.04;
+  var CAVE_MUSHROOM_CHANCE = 2e-3;
+  function blocksMovementOrVision(cell) {
+    return cell === WALL || cell === TREE || cell === ROCK;
+  }
+  function createCellularMap(width = MAP_WIDTH, height = MAP_HEIGHT, random = Math.random, caveEntranceCount = DEFAULT_CAVE_ENTRANCE_COUNT) {
+    if (!Number.isInteger(width) || width < 3) {
+      throw new RangeError("Map width must be an integer of at least 3.");
+    }
+    if (!Number.isInteger(height) || height < 3) {
+      throw new RangeError("Map height must be an integer of at least 3.");
+    }
+    if (!Number.isInteger(caveEntranceCount) || caveEntranceCount < 0) {
+      throw new RangeError("Cave entrance count must be a non-negative integer.");
+    }
+    const cellular = new map_default.Cellular(width, height, {
+      topology: 4,
+      born: [3, 4],
+      survive: [2, 3, 4]
+    });
+    cellular.randomize(0.5);
+    for (let iteration = 0; iteration < CELLULAR_ITERATIONS; iteration += 1) {
+      cellular.create();
+    }
+    const startX = Math.floor(width / 2);
+    const startY = Math.floor(height / 2);
+    for (let x = startX - START_AREA_RADIUS; x <= startX + START_AREA_RADIUS; x += 1) {
+      for (let y = startY - START_AREA_RADIUS; y <= startY + START_AREA_RADIUS; y += 1) {
+        cellular.set(x, y, 0);
+      }
+    }
+    const cells = Array.from(
+      { length: width },
+      () => Array.from({ length: height }, () => FLOOR)
+    );
+    cellular.connect(
+      (x, y, value) => {
+        if (value === 1) {
+          cells[x][y] = TREE;
+          return;
+        }
+        cells[x][y] = createGroundTile(random());
+      },
+      0
+    );
+    const openCells = [];
+    for (let x = 1; x < width - 1; x += 1) {
+      for (let y = 1; y < height - 1; y += 1) {
+        if (!blocksMovementOrVision(cells[x][y]) && (x !== startX || y !== startY)) {
+          openCells.push({ x, y });
+        }
+      }
+    }
+    shuffleCells2(openCells, random);
+    const caveEntrances = [];
+    for (let index = 0; index < Math.min(caveEntranceCount, openCells.length); index += 1) {
+      const position = openCells[index];
+      cells[position.x][position.y] = CAVE_ENTRANCE;
+      caveEntrances.push({ id: `cave-${index + 1}`, ...position });
+    }
+    return { width, height, cells, environment: "forest", caveEntrances };
+  }
+  function createGroundTile(roll) {
+    if (roll < 0.5) {
+      return FLOOR;
+    }
+    if (roll < 0.7) {
+      return LOW_GRASS;
+    }
+    if (roll < 0.85) {
+      return TALL_GRASS;
+    }
+    return SHRUB;
+  }
+  function createCaveLevel(width = VIEWPORT_WIDTH, height = VIEWPORT_HEIGHT, random = Math.random) {
+    if (!Number.isInteger(width) || width < 12) {
+      throw new RangeError("Cave width must be an integer of at least 12.");
+    }
+    if (!Number.isInteger(height) || height < 10) {
+      throw new RangeError("Cave height must be an integer of at least 10.");
+    }
+    const cells = Array.from(
+      { length: width },
+      () => Array.from({ length: height }, () => WALL)
+    );
+    const roomCount = CAVE_ROOM_COUNT_MIN + Math.floor(random() * CAVE_ROOM_COUNT_VARIATION);
+    const roomCenters = [];
+    for (let index = 0; index < roomCount; index += 1) {
+      const center = {
+        x: 1 + Math.floor(random() * (width - 2)),
+        y: 1 + Math.floor(random() * (height - 2))
+      };
+      const roomWidth = Math.min(7 + Math.floor(random() * 9), width - 2);
+      const roomHeight = Math.min(4 + Math.floor(random() * 5), height - 2);
+      carveRoom(cells, center, roomWidth, roomHeight);
+      const previousCenter = roomCenters[index - 1];
+      if (previousCenter) {
+        carveCorridor(cells, previousCenter, center, random() < 0.5);
+      }
+      roomCenters.push(center);
+    }
+    const start2 = roomCenters[Math.floor(random() * roomCenters.length)];
+    cells[start2.x][start2.y] = STAIRS_UP;
+    const floorCells = getFloorCells(cells);
+    let downstairs;
+    if (random() < 0.1) {
+      const candidates = floorCells.filter(
+        ({ x, y }) => Math.abs(x - start2.x) + Math.abs(y - start2.y) >= 5
+      );
+      if (candidates.length > 0) {
+        downstairs = candidates[Math.floor(random() * candidates.length)];
+        cells[downstairs.x][downstairs.y] = STAIRS_DOWN;
+      }
+    }
+    const mushrooms = [];
+    for (const position of floorCells) {
+      if ((position.x !== start2.x || position.y !== start2.y) && (!downstairs || position.x !== downstairs.x || position.y !== downstairs.y) && getAdjacentFloorCount(cells, position) >= 3 && random() < CAVE_ROCK_CHANCE) {
+        cells[position.x][position.y] = ROCK;
+      }
+    }
+    if (downstairs) {
+      carveCorridor(cells, start2, downstairs, true);
+      cells[start2.x][start2.y] = STAIRS_UP;
+      cells[downstairs.x][downstairs.y] = STAIRS_DOWN;
+    }
+    const reachableCells = getReachablePositions(cells, start2);
+    for (const position of getFloorCells(cells)) {
+      if (!reachableCells.has(`${position.x},${position.y}`)) {
+        cells[position.x][position.y] = WALL;
+      }
+    }
+    for (const position of getFloorCells(cells)) {
+      if (random() < CAVE_MUSHROOM_CHANCE) {
+        mushrooms.push(createMushroom(position.x, position.y));
+      }
+    }
+    return {
+      map: { width, height, cells, environment: "cave" },
+      start: start2,
+      downstairs,
+      mushrooms
+    };
+  }
+  function carveRoom(cells, center, width, height) {
+    const radiusX = Math.floor(width / 2);
+    const radiusY = Math.floor(height / 2);
+    for (let x = Math.max(1, center.x - radiusX); x <= Math.min(cells.length - 2, center.x + radiusX); x += 1) {
+      for (let y = Math.max(1, center.y - radiusY); y <= Math.min(cells[0].length - 2, center.y + radiusY); y += 1) {
+        const offsetX = (x - center.x) / Math.max(radiusX, 1);
+        const offsetY = (y - center.y) / Math.max(radiusY, 1);
+        if (offsetX * offsetX + offsetY * offsetY <= 1) {
+          cells[x][y] = FLOOR;
+        }
+      }
+    }
+  }
+  function carveCorridor(cells, start2, end, horizontalFirst) {
+    const carveHorizontal = (fromX, toX, y) => {
+      for (let x = Math.min(fromX, toX); x <= Math.max(fromX, toX); x += 1) {
+        cells[x][y] = FLOOR;
+      }
+    };
+    const carveVertical = (x, fromY, toY) => {
+      for (let y = Math.min(fromY, toY); y <= Math.max(fromY, toY); y += 1) {
+        cells[x][y] = FLOOR;
+      }
+    };
+    if (horizontalFirst) {
+      carveHorizontal(start2.x, end.x, start2.y);
+      carveVertical(end.x, start2.y, end.y);
+    } else {
+      carveVertical(start2.x, start2.y, end.y);
+      carveHorizontal(start2.x, end.x, end.y);
+    }
+  }
+  function getFloorCells(cells) {
+    const positions = [];
+    for (let x = 1; x < cells.length - 1; x += 1) {
+      for (let y = 1; y < cells[x].length - 1; y += 1) {
+        if (cells[x][y] === FLOOR) {
+          positions.push({ x, y });
+        }
+      }
+    }
+    return positions;
+  }
+  function getReachablePositions(cells, start2) {
+    const visited = /* @__PURE__ */ new Set([`${start2.x},${start2.y}`]);
+    const queue = [start2];
+    for (let index = 0; index < queue.length; index += 1) {
+      const position = queue[index];
+      for (const [offsetX, offsetY] of [
+        [0, -1],
+        [0, 1],
+        [-1, 0],
+        [1, 0]
+      ]) {
+        const x = position.x + offsetX;
+        const y = position.y + offsetY;
+        const key = `${x},${y}`;
+        if (x > 0 && x < cells.length - 1 && y > 0 && y < cells[0].length - 1 && !blocksMovementOrVision(cells[x][y]) && !visited.has(key)) {
+          visited.add(key);
+          queue.push({ x, y });
+        }
+      }
+    }
+    return visited;
+  }
+  function getAdjacentFloorCount(cells, position) {
+    return [
+      cells[position.x - 1][position.y],
+      cells[position.x + 1][position.y],
+      cells[position.x][position.y - 1],
+      cells[position.x][position.y + 1]
+    ].filter((cell) => cell === FLOOR).length;
+  }
+  function shuffleCells2(cells, random) {
+    for (let index = cells.length - 1; index > 0; index -= 1) {
+      const swapIndex = Math.floor(random() * (index + 1));
+      [cells[index], cells[swapIndex]] = [cells[swapIndex], cells[index]];
+    }
+  }
+
+  // src/game.ts
+  function takeCreatureTurns(map, player, creatures, random = Math.random, skipCreatureAI) {
+    let updatedPlayer = player;
+    let updatedCreatures = [...creatures];
+    const attacks = [];
+    for (const originalCreature of creatures) {
+      if (originalCreature.ai === skipCreatureAI || updatedPlayer.health <= 0) {
+        continue;
+      }
+      const creature = updatedCreatures.find(
+        (candidate) => candidate.ai === originalCreature.ai
+      );
+      if (!creature) {
+        continue;
+      }
+      const context = {
+        creature,
+        player: updatedPlayer,
+        nearbyPlayer: Math.max(
+          Math.abs(creature.x - updatedPlayer.x),
+          Math.abs(creature.y - updatedPlayer.y)
+        ) <= 1,
+        random,
+        isTree: (x, y) => map.cells[x]?.[y] === TREE,
+        isGround: (x, y) => {
+          const cell = map.cells[x]?.[y];
+          return cell !== void 0 && cell !== WALL && cell !== TREE;
+        },
+        canMoveTo: (x, y, movement) => canCreatureMoveTo(
+          map,
+          updatedPlayer,
+          updatedCreatures,
+          creature,
+          x,
+          y,
+          movement
+        )
+      };
+      const intent = chooseCreatureIntent(context);
+      if (intent.type === "attack") {
+        const damage = Math.min(creature.damage, updatedPlayer.health);
+        if (damage > 0) {
+          updatedPlayer = {
+            ...updatedPlayer,
+            health: updatedPlayer.health - damage
+          };
+          attacks.push({ creatureName: creature.name, damage });
+        }
+      } else if (intent.type === "move") {
+        updatedCreatures = updatedCreatures.map(
+          (candidate) => candidate.ai === creature.ai ? { ...candidate, x: intent.x, y: intent.y } : candidate
+        );
+      }
+    }
+    return {
+      player: updatedPlayer,
+      creatures: updatedCreatures,
+      attacks
+    };
+  }
+  function canCreatureMoveTo(map, player, creatures, creature, x, y, movement) {
+    if (x < 0 || x >= map.width || y < 0 || y >= map.height || x === player.x && y === player.y || isTransitionCell(map.cells[x]?.[y]) || creatures.some(
+      (other) => other.ai !== creature.ai && other.x === x && other.y === y
+    )) {
+      return false;
+    }
+    const cell = map.cells[x][y];
+    if (movement === "flying") {
+      return true;
+    }
+    if (cell === WALL) {
+      return false;
+    }
+    if (cell === ROCK) {
+      return false;
+    }
+    return movement === "tree" ? cell === TREE : cell !== TREE;
+  }
+  function isTransitionCell(cell) {
+    return cell === CAVE_ENTRANCE || cell === STAIRS_UP || cell === STAIRS_DOWN;
+  }
+  function pickUpItemsAtPosition(player, groundItems) {
+    const pickedUp = groundItems.filter(
+      (item) => item.x === player.x && item.y === player.y
+    );
+    const remainingItems = groundItems.filter(
+      (item) => item.x !== player.x || item.y !== player.y
+    );
+    return { pickedUp, remainingItems };
+  }
+  function getInventoryEntries(inventory) {
+    const groupedItems = /* @__PURE__ */ new Map();
+    for (const item of inventory) {
+      const group = groupedItems.get(item.name);
+      if (group) {
+        group.count += 1;
+      } else {
+        groupedItems.set(item.name, { count: 1, item });
+      }
+    }
+    return [...groupedItems.entries()].sort(([firstName], [secondName]) => firstName.localeCompare(secondName)).map(([name, group], index) => ({
+      key: String.fromCharCode("a".charCodeAt(0) + index),
+      name,
+      count: group.count,
+      item: group.item
+    }));
+  }
+  function useInventoryItem(player, inventory, key) {
+    const entry = getInventoryEntries(inventory).find(
+      (candidate) => candidate.key === key.toLowerCase()
+    );
+    if (!entry || !("type" in entry.item) || entry.item.type !== "health-potion") {
+      return null;
+    }
+    player.health = Math.min(player.health + 10, player.maxHealth);
+    inventory.splice(inventory.indexOf(entry.item), 1);
+    return entry.item;
+  }
+  function getViewportOffset(map, player) {
+    return {
+      x: Math.min(
+        Math.max(player.x - Math.floor(VIEWPORT_WIDTH / 2), 0),
+        Math.max(map.width - VIEWPORT_WIDTH, 0)
+      ),
+      y: Math.min(
+        Math.max(player.y - Math.floor(VIEWPORT_HEIGHT / 2), 0),
+        Math.max(map.height - VIEWPORT_HEIGHT, 0)
+      )
+    };
+  }
+  function movePlayer(player, map, direction, creatures = []) {
+    const nextPosition = {
+      up: { x: player.x, y: player.y - 1 },
+      down: { x: player.x, y: player.y + 1 },
+      left: { x: player.x - 1, y: player.y },
+      right: { x: player.x + 1, y: player.y }
+    }[direction];
+    if (nextPosition.x < 0 || nextPosition.x >= map.width || nextPosition.y < 0 || nextPosition.y >= map.height) {
+      return { player, creatures };
+    }
+    const targetCreature = creatures.find(
+      (creature) => creature.x === nextPosition.x && creature.y === nextPosition.y
+    );
+    if (targetCreature) {
+      return resolveCreatureCollision(player, creatures, targetCreature);
+    }
+    if (blocksMovementOrVision(map.cells[nextPosition.x][nextPosition.y])) {
+      return { player, creatures };
+    }
+    return {
+      player: { ...player, ...nextPosition },
+      creatures
+    };
+  }
+  function resolveCreatureCollision(player, creatures, targetCreature) {
+    const damageToCreature = Math.min(
+      PLAYER_ATTACK_DAMAGE,
+      targetCreature.health
+    );
+    const damageToPlayer = Math.min(targetCreature.damage, player.health);
+    const attackedCreature = {
+      ...targetCreature,
+      health: targetCreature.health - damageToCreature,
+      ai: { ...targetCreature.ai, hostile: true, provoked: true }
+    };
+    const updatedCreatures = creatures.map(
+      (creature) => creature === targetCreature ? attackedCreature : creature
+    ).filter((creature) => creature.health > 0);
+    return {
+      player: { ...player, health: player.health - damageToPlayer },
+      creatures: updatedCreatures,
+      attackedCreatureAI: attackedCreature.ai,
+      combatDamage: {
+        creatureName: targetCreature.name,
+        damageToCreature,
+        damageToPlayer,
+        creatureDied: targetCreature.health <= damageToCreature
+      }
+    };
+  }
+  function createGameState() {
+    const map = createCellularMap();
+    const player = createPlayer(map);
+    const forest = {
+      id: "forest",
+      map,
+      player,
+      creatures: createCreatures(map, player, CELLULAR_CREATURES_PER_TYPE),
+      groundItems: [createHealthPotion(player.x + 1, player.y)],
+      exploredCells: /* @__PURE__ */ new Set()
+    };
+    return {
+      currentMapId: forest.id,
+      mapStack: [forest.id],
+      maps: { [forest.id]: forest },
+      inventory: [],
+      turn: 1
+    };
+  }
+  function advancePlayerTurn(game, action, log) {
+    let turnState = game;
+    if (action === "enter") {
+      const current = game.maps[game.currentMapId];
+      const entered = current.map.environment === "cave" ? descendCave(game) : enterCave(game);
+      if (!entered) {
+        return game;
+      }
+      turnState = entered;
+    } else if (action === "ascend") {
+      const ascended = ascendMap(game);
+      if (!ascended) {
+        return game;
+      }
+      turnState = ascended;
+    }
+    const location = turnState.maps[turnState.currentMapId];
+    const direction = action === "up" || action === "down" || action === "left" || action === "right" ? action : null;
+    const result = direction ? movePlayer(location.player, location.map, direction, location.creatures) : { player: location.player, creatures: location.creatures };
+    const pickup = pickUpItemsAtPosition(result.player, location.groundItems);
+    const turn = turnState.turn + 1;
+    const creatureTurn = takeCreatureTurns(
+      location.map,
+      result.player,
+      result.creatures,
+      Math.random,
+      result.attackedCreatureAI
+    );
+    log.advanceToTurn(turn);
+    for (const item of pickup.pickedUp) {
+      log.add(`Picked up ${item.name}`, turn);
+    }
+    if (result.combatDamage) {
+      const {
+        creatureName,
+        damageToCreature,
+        damageToPlayer,
+        creatureDied
+      } = result.combatDamage;
+      log.add(
+        `You take ${damageToPlayer} damage, ${creatureName} takes ${damageToCreature} damage`,
+        turn,
+        "combat"
+      );
+      if (creatureDied) {
+        log.add(`The ${creatureName} dies`, turn, "combat");
+      }
+    }
+    for (const attack of creatureTurn.attacks) {
+      log.add(
+        `The ${attack.creatureName} attacks you for ${attack.damage} damage`,
+        turn,
+        "combat"
+      );
+    }
+    return {
+      ...turnState,
+      maps: {
+        ...turnState.maps,
+        [location.id]: {
+          ...location,
+          player: creatureTurn.player,
+          creatures: creatureTurn.creatures,
+          groundItems: pickup.remainingItems
+        }
+      },
+      inventory: [...turnState.inventory, ...pickup.pickedUp],
+      turn
+    };
+  }
+  function getDirection(key) {
+    switch (key) {
+      case "ArrowUp":
+        return "up";
+      case "ArrowDown":
+        return "down";
+      case "ArrowLeft":
+        return "left";
+      case "ArrowRight":
+        return "right";
+      default:
+        return null;
+    }
+  }
+  function getTurnAction(key) {
+    if (key === ".") {
+      return "wait";
+    }
+    if (key === ">") {
+      return "enter";
+    }
+    if (key === "<") {
+      return "ascend";
+    }
+    return getDirection(key);
+  }
+  function enterCave(game) {
+    const forest = game.maps[game.currentMapId];
+    if (forest.map.cells[forest.player.x]?.[forest.player.y] !== CAVE_ENTRANCE) {
+      return null;
+    }
+    const entrance = forest.map.caveEntrances?.find(
+      ({ x, y }) => x === forest.player.x && y === forest.player.y
+    );
+    if (!entrance) {
+      throw new Error("The cave entrance is missing its map metadata.");
+    }
+    const caveId = getCaveMapId(entrance.id, 0);
+    const maps = { ...game.maps };
+    if (!maps[caveId]) {
+      maps[caveId] = createCaveMapState(
+        caveId,
+        entrance.id,
+        0,
+        forest.id,
+        { x: forest.player.x, y: forest.player.y }
+      );
+    }
+    return {
+      ...game,
+      currentMapId: caveId,
+      mapStack: [...game.mapStack, caveId],
+      maps
+    };
+  }
+  function descendCave(game) {
+    const current = game.maps[game.currentMapId];
+    if (current.map.cells[current.player.x]?.[current.player.y] !== STAIRS_DOWN) {
+      return null;
+    }
+    if (current.caveEntranceId === void 0 || current.depth === void 0) {
+      throw new Error("The cave level is missing its entrance or depth.");
+    }
+    const nextDepth = current.depth + 1;
+    const nextId = getCaveMapId(current.caveEntranceId, nextDepth);
+    const maps = { ...game.maps };
+    if (!maps[nextId]) {
+      maps[nextId] = createCaveMapState(
+        nextId,
+        current.caveEntranceId,
+        nextDepth,
+        current.id,
+        { x: current.player.x, y: current.player.y }
+      );
+    }
+    return {
+      ...game,
+      currentMapId: nextId,
+      mapStack: [...game.mapStack, nextId],
+      maps
+    };
+  }
+  function ascendMap(game) {
+    const current = game.maps[game.currentMapId];
+    if (current.map.cells[current.player.x]?.[current.player.y] !== STAIRS_UP) {
+      return null;
+    }
+    if (!current.parentMapId || !current.returnPosition) {
+      throw new Error("The cave level is missing its return destination.");
+    }
+    const parent = game.maps[current.parentMapId];
+    if (!parent || game.mapStack[game.mapStack.length - 2] !== parent.id) {
+      throw new Error("The cave map stack does not match its return destination.");
+    }
+    return {
+      ...game,
+      currentMapId: parent.id,
+      mapStack: game.mapStack.slice(0, -1),
+      maps: {
+        ...game.maps,
+        [parent.id]: {
+          ...parent,
+          player: {
+            ...parent.player,
+            ...current.returnPosition
+          }
+        }
+      }
+    };
+  }
+  function createCaveMapState(id, caveEntranceId, depth, parentMapId, returnPosition) {
+    const caveLevel = createCaveLevel();
+    return {
+      id,
+      map: caveLevel.map,
+      player: {
+        ...createPlayer(caveLevel.map),
+        ...caveLevel.start
+      },
+      creatures: [],
+      groundItems: caveLevel.mushrooms,
+      exploredCells: /* @__PURE__ */ new Set(),
+      caveEntranceId,
+      depth,
+      parentMapId,
+      returnPosition
+    };
+  }
+  function getCaveMapId(caveEntranceId, depth) {
+    return `cave:${caveEntranceId}:${depth}`;
+  }
+
   // src/messageLog.ts
   var MESSAGE_EXPIRATION_TURNS = 10;
   function isActiveMessage(message, currentTurn) {
@@ -4832,614 +5283,209 @@ void main() {
     }
   }
 
-  // src/map.ts
-  var CELLULAR_ITERATIONS = 4;
-  var START_AREA_RADIUS = 1;
-  var DEFAULT_CAVE_ENTRANCE_COUNT = 5;
-  var CAVE_ROOM_COUNT_MIN = 4;
-  var CAVE_ROOM_COUNT_VARIATION = 3;
-  var CAVE_ROCK_CHANCE = 0.04;
-  var CAVE_MUSHROOM_CHANCE = 2e-3;
-  function createCellularMap(width = MAP_WIDTH, height = MAP_HEIGHT, random = Math.random, caveEntranceCount = DEFAULT_CAVE_ENTRANCE_COUNT) {
-    if (!Number.isInteger(width) || width < 3) {
-      throw new RangeError("Map width must be an integer of at least 3.");
-    }
-    if (!Number.isInteger(height) || height < 3) {
-      throw new RangeError("Map height must be an integer of at least 3.");
-    }
-    if (!Number.isInteger(caveEntranceCount) || caveEntranceCount < 0) {
-      throw new RangeError("Cave entrance count must be a non-negative integer.");
-    }
-    const cellular = new map_default.Cellular(width, height, {
-      topology: 4,
-      born: [3, 4],
-      survive: [2, 3, 4]
-    });
-    cellular.randomize(0.5);
-    for (let iteration = 0; iteration < CELLULAR_ITERATIONS; iteration += 1) {
-      cellular.create();
-    }
-    const startX = Math.floor(width / 2);
-    const startY = Math.floor(height / 2);
-    for (let x = startX - START_AREA_RADIUS; x <= startX + START_AREA_RADIUS; x += 1) {
-      for (let y = startY - START_AREA_RADIUS; y <= startY + START_AREA_RADIUS; y += 1) {
-        cellular.set(x, y, 0);
-      }
-    }
-    const cells = Array.from(
-      { length: width },
-      () => Array.from({ length: height }, () => FLOOR)
-    );
-    cellular.connect(
-      (x, y, value) => {
-        if (value === 1) {
-          cells[x][y] = TREE;
-          return;
-        }
-        cells[x][y] = createGroundTile(random());
-      },
-      0
-    );
-    const openCells = [];
-    for (let x = 1; x < width - 1; x += 1) {
-      for (let y = 1; y < height - 1; y += 1) {
-        if (!blocksMovementOrVision(cells[x][y]) && (x !== startX || y !== startY)) {
-          openCells.push({ x, y });
-        }
-      }
-    }
-    shuffleCells2(openCells, random);
-    const caveEntrances = [];
-    for (let index = 0; index < Math.min(caveEntranceCount, openCells.length); index += 1) {
-      const position = openCells[index];
-      cells[position.x][position.y] = CAVE_ENTRANCE;
-      caveEntrances.push({ id: `cave-${index + 1}`, ...position });
-    }
-    return { width, height, cells, environment: "forest", caveEntrances };
-  }
-  function createGroundTile(roll) {
-    if (roll < 0.5) {
-      return FLOOR;
-    }
-    if (roll < 0.7) {
-      return LOW_GRASS;
-    }
-    if (roll < 0.85) {
-      return TALL_GRASS;
-    }
-    return SHRUB;
-  }
-  function createCaveLevel(width = VIEWPORT_WIDTH, height = VIEWPORT_HEIGHT, random = Math.random) {
-    if (!Number.isInteger(width) || width < 12) {
-      throw new RangeError("Cave width must be an integer of at least 12.");
-    }
-    if (!Number.isInteger(height) || height < 10) {
-      throw new RangeError("Cave height must be an integer of at least 10.");
-    }
-    const cells = Array.from(
-      { length: width },
-      () => Array.from({ length: height }, () => WALL)
-    );
-    const roomCount = CAVE_ROOM_COUNT_MIN + Math.floor(random() * CAVE_ROOM_COUNT_VARIATION);
-    const roomCenters = [];
-    for (let index = 0; index < roomCount; index += 1) {
-      const center = {
-        x: 1 + Math.floor(random() * (width - 2)),
-        y: 1 + Math.floor(random() * (height - 2))
-      };
-      const roomWidth = Math.min(7 + Math.floor(random() * 9), width - 2);
-      const roomHeight = Math.min(4 + Math.floor(random() * 5), height - 2);
-      carveRoom(cells, center, roomWidth, roomHeight);
-      const previousCenter = roomCenters[index - 1];
-      if (previousCenter) {
-        carveCorridor(cells, previousCenter, center, random() < 0.5);
-      }
-      roomCenters.push(center);
-    }
-    const start2 = roomCenters[Math.floor(random() * roomCenters.length)];
-    cells[start2.x][start2.y] = STAIRS_UP;
-    const floorCells = getFloorCells(cells);
-    let downstairs;
-    if (random() < 0.1) {
-      const candidates = floorCells.filter(
-        ({ x, y }) => Math.abs(x - start2.x) + Math.abs(y - start2.y) >= 5
-      );
-      if (candidates.length > 0) {
-        downstairs = candidates[Math.floor(random() * candidates.length)];
-        cells[downstairs.x][downstairs.y] = STAIRS_DOWN;
-      }
-    }
-    const mushrooms = [];
-    for (const position of floorCells) {
-      if ((position.x !== start2.x || position.y !== start2.y) && (!downstairs || position.x !== downstairs.x || position.y !== downstairs.y) && getAdjacentFloorCount(cells, position) >= 3 && random() < CAVE_ROCK_CHANCE) {
-        cells[position.x][position.y] = ROCK;
-      }
-    }
-    if (downstairs) {
-      carveCorridor(cells, start2, downstairs, true);
-      cells[start2.x][start2.y] = STAIRS_UP;
-      cells[downstairs.x][downstairs.y] = STAIRS_DOWN;
-    }
-    const reachableCells = getReachablePositions(cells, start2);
-    for (const position of getFloorCells(cells)) {
-      if (!reachableCells.has(`${position.x},${position.y}`)) {
-        cells[position.x][position.y] = WALL;
-      }
-    }
-    for (const position of getFloorCells(cells)) {
-      if (random() < CAVE_MUSHROOM_CHANCE) {
-        mushrooms.push(createMushroom(position.x, position.y));
-      }
-    }
-    return {
-      map: { width, height, cells, environment: "cave" },
-      start: start2,
-      downstairs,
-      mushrooms
-    };
-  }
-  function carveRoom(cells, center, width, height) {
-    const radiusX = Math.floor(width / 2);
-    const radiusY = Math.floor(height / 2);
-    for (let x = Math.max(1, center.x - radiusX); x <= Math.min(cells.length - 2, center.x + radiusX); x += 1) {
-      for (let y = Math.max(1, center.y - radiusY); y <= Math.min(cells[0].length - 2, center.y + radiusY); y += 1) {
-        const offsetX = (x - center.x) / Math.max(radiusX, 1);
-        const offsetY = (y - center.y) / Math.max(radiusY, 1);
-        if (offsetX * offsetX + offsetY * offsetY <= 1) {
-          cells[x][y] = FLOOR;
-        }
-      }
-    }
-  }
-  function carveCorridor(cells, start2, end, horizontalFirst) {
-    const carveHorizontal = (fromX, toX, y) => {
-      for (let x = Math.min(fromX, toX); x <= Math.max(fromX, toX); x += 1) {
-        cells[x][y] = FLOOR;
-      }
-    };
-    const carveVertical = (x, fromY, toY) => {
-      for (let y = Math.min(fromY, toY); y <= Math.max(fromY, toY); y += 1) {
-        cells[x][y] = FLOOR;
-      }
-    };
-    if (horizontalFirst) {
-      carveHorizontal(start2.x, end.x, start2.y);
-      carveVertical(end.x, start2.y, end.y);
-    } else {
-      carveVertical(start2.x, start2.y, end.y);
-      carveHorizontal(start2.x, end.x, end.y);
-    }
-  }
-  function getFloorCells(cells) {
-    const positions = [];
-    for (let x = 1; x < cells.length - 1; x += 1) {
-      for (let y = 1; y < cells[x].length - 1; y += 1) {
-        if (cells[x][y] === FLOOR) {
-          positions.push({ x, y });
-        }
-      }
-    }
-    return positions;
-  }
-  function getReachablePositions(cells, start2) {
-    const visited = /* @__PURE__ */ new Set([`${start2.x},${start2.y}`]);
-    const queue = [start2];
-    for (let index = 0; index < queue.length; index += 1) {
-      const position = queue[index];
-      for (const [offsetX, offsetY] of [
-        [0, -1],
-        [0, 1],
-        [-1, 0],
-        [1, 0]
-      ]) {
-        const x = position.x + offsetX;
-        const y = position.y + offsetY;
-        const key = `${x},${y}`;
-        if (x > 0 && x < cells.length - 1 && y > 0 && y < cells[0].length - 1 && !blocksMovementOrVision(cells[x][y]) && !visited.has(key)) {
-          visited.add(key);
-          queue.push({ x, y });
-        }
-      }
-    }
-    return visited;
-  }
-  function getAdjacentFloorCount(cells, position) {
-    return [
-      cells[position.x - 1][position.y],
-      cells[position.x + 1][position.y],
-      cells[position.x][position.y - 1],
-      cells[position.x][position.y + 1]
-    ].filter((cell) => cell === FLOOR).length;
-  }
-  function shuffleCells2(cells, random) {
-    for (let index = cells.length - 1; index > 0; index -= 1) {
-      const swapIndex = Math.floor(random() * (index + 1));
-      [cells[index], cells[swapIndex]] = [cells[swapIndex], cells[index]];
-    }
-  }
-
   // src/main.ts
   function start(target) {
     const renderer = createRenderer(target);
-    let log = new MessageLog();
-    let game;
-    let lookCursor;
-    let gameOver = false;
-    let helpOpen = false;
-    const renderGame = () => {
-      if (!game) {
-        return;
-      }
-      const location = game.maps[game.currentMapId];
-      renderer.render({
-        map: location.map,
-        player: location.player,
-        creatures: location.creatures,
-        groundItems: location.groundItems,
-        exploredCells: location.exploredCells,
-        logMessages: log.getVisibleMessages(game.turn, LOG_LINE_COUNT),
-        lookCursor,
-        turn: game.turn
-      });
+    const session = {
+      renderer,
+      log: new MessageLog(),
+      gameOver: false,
+      helpOpen: false,
+      gameStarted: false,
+      inventoryOpen: false
     };
     renderer.showWelcomeScreen();
-    let gameStarted = false;
-    let inventoryOpen = false;
-    renderer.canvas.addEventListener("keydown", (event) => {
-      if (!gameStarted) {
-        event.preventDefault();
-        game = createGameState();
-        gameStarted = true;
-        log.add("Welcome to Vampire Amnesia", game.turn, "welcome");
-        renderGame();
-        return;
-      }
-      if (gameOver) {
-        return;
-      }
-      if (!game) {
-        return;
-      }
-      if (helpOpen) {
-        event.preventDefault();
-        if (event.key === "Escape") {
-          helpOpen = false;
-          renderGame();
-        }
-        return;
-      }
-      if (event.key.toLowerCase() === "h") {
-        event.preventDefault();
-        helpOpen = true;
-        inventoryOpen = false;
-        lookCursor = void 0;
-        renderer.showHelpScreen(game.turn);
-        return;
-      }
-      if (event.key === "Escape") {
-        if (lookCursor) {
-          event.preventDefault();
-          lookCursor = void 0;
-          renderGame();
-        } else if (inventoryOpen) {
-          event.preventDefault();
-          inventoryOpen = false;
-          renderGame();
-        }
-        return;
-      }
-      if (lookCursor) {
-        const direction = getDirection(event.key);
-        if (direction) {
-          event.preventDefault();
-          const location = game.maps[game.currentMapId];
-          const viewport = getViewportOffset(location.map, location.player);
-          const nextPosition = {
-            up: { x: lookCursor.x, y: lookCursor.y - 1 },
-            down: { x: lookCursor.x, y: lookCursor.y + 1 },
-            left: { x: lookCursor.x - 1, y: lookCursor.y },
-            right: { x: lookCursor.x + 1, y: lookCursor.y }
-          }[direction];
-          lookCursor = {
-            x: Math.max(
-              viewport.x,
-              Math.min(viewport.x + VIEWPORT_WIDTH - 1, nextPosition.x)
-            ),
-            y: Math.max(
-              viewport.y,
-              Math.min(viewport.y + VIEWPORT_HEIGHT - 1, nextPosition.y)
-            )
-          };
-          renderGame();
-        }
-        return;
-      }
-      if (inventoryOpen) {
-        const key = event.key.toLowerCase();
-        if (key.length === 1 && /^[a-z]$/.test(key)) {
-          const player = game.maps[game.currentMapId].player;
-          const healthBeforeUse = player.health;
-          const usedItem = useInventoryItem(player, game.inventory, key);
-          if (usedItem) {
-            event.preventDefault();
-            const healthRestored = player.health - healthBeforeUse;
-            log.add(
-              `You use a ${usedItem.name} and recover ${healthRestored} HP`,
-              game.turn
-            );
-            inventoryOpen = false;
-            renderGame();
-          }
-        }
-        return;
-      }
-      if (event.key.toLowerCase() === "l") {
-        event.preventDefault();
-        const player = game.maps[game.currentMapId].player;
-        lookCursor = { x: player.x, y: player.y };
-        renderGame();
-        return;
-      }
-      if (event.key.toLowerCase() === "i") {
-        event.preventDefault();
-        inventoryOpen = true;
-        renderer.showInventoryScreen(
-          game.maps[game.currentMapId].player,
-          game.turn,
-          game.inventory
-        );
-        return;
-      }
-      const action = getTurnAction(event.key);
-      if (!action) {
-        return;
-      }
-      event.preventDefault();
-      game = advancePlayerTurn(game, action, log);
-      renderGame();
-      if (game.maps[game.currentMapId].player.health === 0) {
-        gameOver = true;
-        const response = renderer.showWindow(
-          `You died after ${game.turn} turns. Press r to restart.`,
-          ["r"],
-          game.turn
-        );
-        void response.then((key) => {
-          if (key.toLowerCase() !== "r") {
-            return;
-          }
-          game = createGameState();
-          log = new MessageLog();
-          log.add("Welcome to Vampire Amnesia", game.turn, "welcome");
-          lookCursor = void 0;
-          inventoryOpen = false;
-          helpOpen = false;
-          gameOver = false;
-          renderGame();
-        });
-      }
-    });
+    renderer.canvas.addEventListener(
+      "keydown",
+      (event) => handleKeyDown(session, event)
+    );
     renderer.canvas.focus();
   }
-  function createGameState() {
-    const map = createCellularMap();
-    const player = createPlayer(map);
-    const forest = {
-      id: "forest",
-      map,
-      player,
-      creatures: createCreatures(map, player, CELLULAR_CREATURES_PER_TYPE),
-      groundItems: [createHealthPotion(player.x + 1, player.y)],
-      exploredCells: /* @__PURE__ */ new Set()
-    };
-    return {
-      currentMapId: forest.id,
-      mapStack: [forest.id],
-      maps: { [forest.id]: forest },
-      inventory: [],
-      turn: 1
-    };
-  }
-  function advancePlayerTurn(game, action, log) {
-    let turnState = game;
-    if (action === "enter") {
-      const current = game.maps[game.currentMapId];
-      const entered = current.map.environment === "cave" ? descendCave(game) : enterCave(game);
-      if (!entered) {
-        return game;
-      }
-      turnState = entered;
-    } else if (action === "ascend") {
-      const ascended = ascendMap(game);
-      if (!ascended) {
-        return game;
-      }
-      turnState = ascended;
+  function handleKeyDown(session, event) {
+    if (!session.gameStarted) {
+      event.preventDefault();
+      startGame(session);
+      return;
     }
-    const location = turnState.maps[turnState.currentMapId];
-    const direction = action === "up" || action === "down" || action === "left" || action === "right" ? action : null;
-    const result = direction ? movePlayer(location.player, location.map, direction, location.creatures) : { player: location.player, creatures: location.creatures };
-    const pickup = pickUpItemsAtPosition(result.player, location.groundItems);
-    const turn = turnState.turn + 1;
-    const creatureTurn = takeCreatureTurns(
-      location.map,
-      result.player,
-      result.creatures,
-      Math.random,
-      result.attackedCreatureAI
+    if (session.gameOver || !session.game) {
+      return;
+    }
+    if (handleHelpInput(session, event)) {
+      return;
+    }
+    if (event.key.toLowerCase() === "h") {
+      event.preventDefault();
+      session.helpOpen = true;
+      session.inventoryOpen = false;
+      session.lookCursor = void 0;
+      session.renderer.showHelpScreen(session.game.turn);
+      return;
+    }
+    if (handleEscape(session, event)) {
+      return;
+    }
+    if (session.lookCursor) {
+      handleLookInput(session, event);
+      return;
+    }
+    if (session.inventoryOpen) {
+      handleInventoryInput(session, event);
+      return;
+    }
+    if (event.key.toLowerCase() === "l") {
+      event.preventDefault();
+      const player = session.game.maps[session.game.currentMapId].player;
+      session.lookCursor = { x: player.x, y: player.y };
+      renderGame(session);
+      return;
+    }
+    if (event.key.toLowerCase() === "i") {
+      event.preventDefault();
+      session.inventoryOpen = true;
+      session.renderer.showInventoryScreen(
+        session.game.maps[session.game.currentMapId].player,
+        session.game.turn,
+        session.game.inventory
+      );
+      return;
+    }
+    handleTurnInput(session, event);
+  }
+  function handleHelpInput(session, event) {
+    if (!session.helpOpen) {
+      return false;
+    }
+    event.preventDefault();
+    if (event.key === "Escape") {
+      session.helpOpen = false;
+      renderGame(session);
+    }
+    return true;
+  }
+  function handleEscape(session, event) {
+    if (event.key !== "Escape") {
+      return false;
+    }
+    if (session.lookCursor) {
+      event.preventDefault();
+      session.lookCursor = void 0;
+      renderGame(session);
+    } else if (session.inventoryOpen) {
+      event.preventDefault();
+      session.inventoryOpen = false;
+      renderGame(session);
+    }
+    return true;
+  }
+  function handleLookInput(session, event) {
+    const direction = getDirection(event.key);
+    if (!direction || !session.game || !session.lookCursor) {
+      return;
+    }
+    event.preventDefault();
+    const location = session.game.maps[session.game.currentMapId];
+    const viewport = getViewportOffset(location.map, location.player);
+    const nextPosition = {
+      up: { x: session.lookCursor.x, y: session.lookCursor.y - 1 },
+      down: { x: session.lookCursor.x, y: session.lookCursor.y + 1 },
+      left: { x: session.lookCursor.x - 1, y: session.lookCursor.y },
+      right: { x: session.lookCursor.x + 1, y: session.lookCursor.y }
+    }[direction];
+    session.lookCursor = {
+      x: Math.max(
+        viewport.x,
+        Math.min(viewport.x + VIEWPORT_WIDTH - 1, nextPosition.x)
+      ),
+      y: Math.max(
+        viewport.y,
+        Math.min(viewport.y + VIEWPORT_HEIGHT - 1, nextPosition.y)
+      )
+    };
+    renderGame(session);
+  }
+  function handleInventoryInput(session, event) {
+    if (!session.game) {
+      return;
+    }
+    const key = event.key.toLowerCase();
+    if (key.length !== 1 || !/^[a-z]$/.test(key)) {
+      return;
+    }
+    const player = session.game.maps[session.game.currentMapId].player;
+    const healthBeforeUse = player.health;
+    const usedItem = useInventoryItem(player, session.game.inventory, key);
+    if (!usedItem) {
+      return;
+    }
+    event.preventDefault();
+    const healthRestored = player.health - healthBeforeUse;
+    session.log.add(
+      `You use a ${usedItem.name} and recover ${healthRestored} HP`,
+      session.game.turn
     );
-    log.advanceToTurn(turn);
-    for (const item of pickup.pickedUp) {
-      log.add(`Picked up ${item.name}`, turn);
-    }
-    if (result.combatDamage) {
-      const {
-        creatureName,
-        damageToCreature,
-        damageToPlayer,
-        creatureDied
-      } = result.combatDamage;
-      log.add(
-        `You take ${damageToPlayer} damage, ${creatureName} takes ${damageToCreature} damage`,
-        turn,
-        "combat"
-      );
-      if (creatureDied) {
-        log.add(`The ${creatureName} dies`, turn, "combat");
-      }
-    }
-    for (const attack of creatureTurn.attacks) {
-      log.add(
-        `The ${attack.creatureName} attacks you for ${attack.damage} damage`,
-        turn,
-        "combat"
-      );
-    }
-    return {
-      ...turnState,
-      maps: {
-        ...turnState.maps,
-        [location.id]: {
-          ...location,
-          player: creatureTurn.player,
-          creatures: creatureTurn.creatures,
-          groundItems: pickup.remainingItems
-        }
-      },
-      inventory: [...turnState.inventory, ...pickup.pickedUp],
-      turn
-    };
+    session.inventoryOpen = false;
+    renderGame(session);
   }
-  function getDirection(key) {
-    switch (key) {
-      case "ArrowUp":
-        return "up";
-      case "ArrowDown":
-        return "down";
-      case "ArrowLeft":
-        return "left";
-      case "ArrowRight":
-        return "right";
-      default:
-        return null;
+  function handleTurnInput(session, event) {
+    if (!session.game) {
+      return;
+    }
+    const action = getTurnAction(event.key);
+    if (!action) {
+      return;
+    }
+    event.preventDefault();
+    session.game = advancePlayerTurn(session.game, action, session.log);
+    renderGame(session);
+    if (session.game.maps[session.game.currentMapId].player.health === 0) {
+      showDeathScreen(session);
     }
   }
-  function getTurnAction(key) {
-    if (key === ".") {
-      return "wait";
+  function showDeathScreen(session) {
+    if (!session.game) {
+      return;
     }
-    if (key === ">") {
-      return "enter";
-    }
-    if (key === "<") {
-      return "ascend";
-    }
-    return getDirection(key);
-  }
-  function enterCave(game) {
-    const forest = game.maps[game.currentMapId];
-    if (forest.map.cells[forest.player.x]?.[forest.player.y] !== CAVE_ENTRANCE) {
-      return null;
-    }
-    const entrance = forest.map.caveEntrances?.find(
-      ({ x, y }) => x === forest.player.x && y === forest.player.y
+    session.gameOver = true;
+    const response = session.renderer.showWindow(
+      `You died after ${session.game.turn} turns. Press r to restart.`,
+      ["r"],
+      session.game.turn
     );
-    if (!entrance) {
-      throw new Error("The cave entrance is missing its map metadata.");
-    }
-    const caveId = getCaveMapId(entrance.id, 0);
-    const maps = { ...game.maps };
-    if (!maps[caveId]) {
-      maps[caveId] = createCaveMapState(
-        caveId,
-        entrance.id,
-        0,
-        forest.id,
-        { x: forest.player.x, y: forest.player.y }
-      );
-    }
-    return {
-      ...game,
-      currentMapId: caveId,
-      mapStack: [...game.mapStack, caveId],
-      maps
-    };
-  }
-  function descendCave(game) {
-    const current = game.maps[game.currentMapId];
-    if (current.map.cells[current.player.x]?.[current.player.y] !== STAIRS_DOWN) {
-      return null;
-    }
-    if (current.caveEntranceId === void 0 || current.depth === void 0) {
-      throw new Error("The cave level is missing its entrance or depth.");
-    }
-    const nextDepth = current.depth + 1;
-    const nextId = getCaveMapId(current.caveEntranceId, nextDepth);
-    const maps = { ...game.maps };
-    if (!maps[nextId]) {
-      maps[nextId] = createCaveMapState(
-        nextId,
-        current.caveEntranceId,
-        nextDepth,
-        current.id,
-        { x: current.player.x, y: current.player.y }
-      );
-    }
-    return {
-      ...game,
-      currentMapId: nextId,
-      mapStack: [...game.mapStack, nextId],
-      maps
-    };
-  }
-  function ascendMap(game) {
-    const current = game.maps[game.currentMapId];
-    if (current.map.cells[current.player.x]?.[current.player.y] !== STAIRS_UP) {
-      return null;
-    }
-    if (!current.parentMapId || !current.returnPosition) {
-      throw new Error("The cave level is missing its return destination.");
-    }
-    const parent = game.maps[current.parentMapId];
-    if (!parent || game.mapStack[game.mapStack.length - 2] !== parent.id) {
-      throw new Error("The cave map stack does not match its return destination.");
-    }
-    return {
-      ...game,
-      currentMapId: parent.id,
-      mapStack: game.mapStack.slice(0, -1),
-      maps: {
-        ...game.maps,
-        [parent.id]: {
-          ...parent,
-          player: {
-            ...parent.player,
-            ...current.returnPosition
-          }
-        }
+    void response.then((key) => {
+      if (key.toLowerCase() === "r") {
+        startGame(session);
       }
-    };
+    });
   }
-  function createCaveMapState(id, caveEntranceId, depth, parentMapId, returnPosition) {
-    const caveLevel = createCaveLevel();
-    return {
-      id,
-      map: caveLevel.map,
-      player: {
-        ...createPlayer(caveLevel.map),
-        ...caveLevel.start
-      },
-      creatures: [],
-      groundItems: caveLevel.mushrooms,
-      exploredCells: /* @__PURE__ */ new Set(),
-      caveEntranceId,
-      depth,
-      parentMapId,
-      returnPosition
-    };
+  function startGame(session) {
+    session.log = new MessageLog();
+    session.game = createGameState();
+    session.gameStarted = true;
+    session.log.add("Welcome to Vampire Amnesia", session.game.turn, "welcome");
+    session.lookCursor = void 0;
+    session.inventoryOpen = false;
+    session.helpOpen = false;
+    session.gameOver = false;
+    renderGame(session);
   }
-  function getCaveMapId(caveEntranceId, depth) {
-    return `cave:${caveEntranceId}:${depth}`;
+  function renderGame(session) {
+    if (!session.game) {
+      return;
+    }
+    const location = session.game.maps[session.game.currentMapId];
+    session.renderer.render({
+      map: location.map,
+      player: location.player,
+      creatures: location.creatures,
+      groundItems: location.groundItems,
+      exploredCells: location.exploredCells,
+      logMessages: session.log.getVisibleMessages(
+        session.game.turn,
+        LOG_LINE_COUNT
+      ),
+      lookCursor: session.lookCursor,
+      turn: session.game.turn
+    });
   }
   if (typeof window !== "undefined") {
     window.VampireAmnesia = { start };

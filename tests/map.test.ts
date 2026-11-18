@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  blocksMovementOrVision,
   CAVE_ENTRANCE,
   FLOOR,
-  GameMap,
   LOW_GRASS,
   MAP_HEIGHT,
   MAP_WIDTH,
@@ -14,8 +12,13 @@ import {
   TREE,
   TALL_GRASS,
   WALL,
-} from "../src/game";
-import { createCaveLevel, createCellularMap } from "../src/map";
+} from "../src/constants";
+import {
+  blocksMovementOrVision,
+  createCaveLevel,
+  createCellularMap,
+} from "../src/map";
+import type { GameMap } from "../src/model";
 
 function getReachableCells(
   map: GameMap,

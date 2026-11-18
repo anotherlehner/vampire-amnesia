@@ -1,19 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
   advancePlayerTurn,
-  GameState,
-  GameMapState,
   getTurnAction,
-} from "../src/main";
+} from "../src/game";
 import {
   CAVE_ENTRANCE,
-  createMushroom,
   FLOOR,
-  GameMap,
   STAIRS_DOWN,
   STAIRS_UP,
   WALL,
-} from "../src/game";
+} from "../src/constants";
+import { createMushroom } from "../src/factory";
+import type { GameMap, GameMapState, GameState } from "../src/model";
 import { MessageLog as TurnLog } from "../src/messageLog";
 
 function createGameState(): GameState {

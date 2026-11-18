@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   Creature,
-  FLOOR,
   GameMap,
-  movePlayer,
   Player,
+} from "../src/model";
+import { FLOOR, TREE, WALL } from "../src/constants";
+import {
+  movePlayer,
   takeCreatureTurns,
-  TREE,
-  WALL,
 } from "../src/game";
 
 function createMap(width = 20, height = 20): GameMap {

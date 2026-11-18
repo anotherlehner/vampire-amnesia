@@ -1,184 +1,47 @@
 import { chooseCreatureIntent } from "./creatureAi";
 import type {
   CreatureAIContext,
-  CreatureAIType,
   CreatureMovement,
 } from "./creatureAi";
-
-export const MAP_WIDTH = 100;
-export const MAP_HEIGHT = 100;
-export const VIEWPORT_WIDTH = 60;
-export const VIEWPORT_HEIGHT = 35;
-
-export const FLOOR = 0;
-export const WALL = 1;
-export const LOW_GRASS = 2;
-export const TALL_GRASS = 3;
-export const SHRUB = 4;
-export const TREE = 5;
-export const CAVE_ENTRANCE = 6;
-export const STAIRS_UP = 7;
-export const STAIRS_DOWN = 8;
-export const ROCK = 9;
-
-export type MapCell =
-  | typeof FLOOR
-  | typeof WALL
-  | typeof LOW_GRASS
-  | typeof TALL_GRASS
-  | typeof SHRUB
-  | typeof TREE
-  | typeof CAVE_ENTRANCE
-  | typeof STAIRS_UP
-  | typeof STAIRS_DOWN
-  | typeof ROCK;
-
-export type MapEnvironment = "forest" | "cave";
-
-export interface CaveEntrance {
-  id: string;
-  x: number;
-  y: number;
-}
-
-export interface GameMap {
-  width: number;
-  height: number;
-  cells: MapCell[][];
-  environment?: MapEnvironment;
-  caveEntrances?: CaveEntrance[];
-}
-
-export interface Player {
-  x: number;
-  y: number;
-  glyph: "@";
-  health: number;
-  maxHealth: number;
-}
-
-export interface BaseItem {
-  name: string;
-  glyph: string;
-  x: number;
-  y: number;
-}
-
-export interface HealthPotion extends BaseItem {
-  type: "health-potion";
-}
-
-export interface Mushroom extends BaseItem {
-  type: "mushroom";
-}
-
-export interface InventoryEntry {
-  key: string;
-  name: string;
-  count: number;
-  item: BaseItem;
-}
-
-export interface Creature {
-  x: number;
-  y: number;
-  glyph: string;
-  name: string;
-  health: number;
-  maxHealth: number;
-  damage: number;
-  ai: CreatureAIState;
-}
-
-export interface CreatureAIState {
-  type: CreatureAIType;
-  originX: number;
-  originY: number;
-  hostile: boolean;
-  provoked?: boolean;
-}
-
-export const CELLULAR_CREATURES_PER_TYPE = 10;
-const PLAYER_ATTACK_DAMAGE = 5;
-
-const CREATURE_TYPES: Array<
-  Omit<Creature, "x" | "y" | "health" | "ai"> & { aiType: CreatureAIType }
-> = [
-  {
-    glyph: "m",
-    name: "Monkey",
-    maxHealth: 15,
-    damage: 4,
-    aiType: "monkey",
-  },
-  {
-    glyph: "A",
-    name: "Ape",
-    maxHealth: 30,
-    damage: 6,
-    aiType: "ape",
-  },
-  {
-    glyph: "G",
-    name: "Gargoyle",
-    maxHealth: 10,
-    damage: 6,
-    aiType: "gargoyle",
-  },
-  {
-    glyph: "t",
-    name: "Tortoise",
-    maxHealth: 30,
-    damage: 1,
-    aiType: "tortoise",
-  },
-];
-
-export interface CombatDamage {
-  creatureName: string;
-  damageToCreature: number;
-  damageToPlayer: number;
-  creatureDied: boolean;
-}
-
-export interface PlayerTurnResult {
-  player: Player;
-  creatures: Creature[];
-  attackedCreatureAI?: CreatureAIState;
-  combatDamage?: CombatDamage;
-}
-
-export interface CreatureTurnResult {
-  player: Player;
-  creatures: Creature[];
-  attacks: Array<{ creatureName: string; damage: number }>;
-}
-
-export type Direction = "up" | "down" | "left" | "right";
-
-export function blocksMovementOrVision(cell: MapCell): boolean {
-  return cell === WALL || cell === TREE || cell === ROCK;
-}
-
-export function createPlayer(map: GameMap): Player {
-  return {
-    x: Math.floor(map.width / 2),
-    y: Math.floor(map.height / 2),
-    glyph: "@",
-    health: 30,
-    maxHealth: 30,
-  };
-}
-
-export function createMushroom(x: number, y: number): Mushroom {
-  return {
-    type: "mushroom",
-    name: "mushroom",
-    glyph: "%",
-    x,
-    y,
-  };
-}
+import {
+  CELLULAR_CREATURES_PER_TYPE,
+  CAVE_ENTRANCE,
+  PLAYER_ATTACK_DAMAGE,
+  ROCK,
+  STAIRS_DOWN,
+  STAIRS_UP,
+  TREE,
+  VIEWPORT_HEIGHT,
+  VIEWPORT_WIDTH,
+  WALL,
+} from "./constants";
+import {
+  createCreatures,
+  createHealthPotion,
+  createPlayer,
+} from "./factory";
+import type {
+  BaseItem,
+  CombatDamage,
+  Creature,
+  CreatureAIState,
+  CreatureTurnResult,
+  Direction,
+  GameMap,
+  GameMapState,
+  GameState,
+  InventoryEntry,
+  MapCell,
+  Player,
+  PlayerTurnResult,
+  TurnAction,
+} from "./model";
+import {
+  blocksMovementOrVision,
+  createCaveLevel,
+  createCellularMap,
+} from "./map";
+import { MessageLog } from "./messageLog";
 
 export function takeCreatureTurns(
   map: GameMap,
@@ -298,16 +161,6 @@ function isTransitionCell(cell: MapCell | undefined): boolean {
   );
 }
 
-export function createHealthPotion(x: number, y: number): HealthPotion {
-  return {
-    type: "health-potion",
-    name: "health potion",
-    glyph: "!",
-    x,
-    y,
-  };
-}
-
 export function pickUpItemsAtPosition(
   player: Player,
   groundItems: BaseItem[],
@@ -357,74 +210,6 @@ export function useInventoryItem(
   player.health = Math.min(player.health + 10, player.maxHealth);
   inventory.splice(inventory.indexOf(entry.item), 1);
   return entry.item;
-}
-
-export function createCreatures(
-  map: GameMap,
-  player: Player,
-  creaturesPerType: number,
-  random: () => number = Math.random,
-): Creature[] {
-  if (!Number.isInteger(creaturesPerType) || creaturesPerType < 0) {
-    throw new RangeError("Creature count must be a non-negative integer.");
-  }
-  if (creaturesPerType === 0) {
-    return [];
-  }
-
-  const openCells: { x: number; y: number }[] = [];
-  for (let x = 1; x < map.width - 1; x += 1) {
-    for (let y = 1; y < map.height - 1; y += 1) {
-      if (
-        !blocksMovementOrVision(map.cells[x][y]) &&
-        !isTransitionCell(map.cells[x][y]) &&
-        (x !== player.x || y !== player.y)
-      ) {
-        openCells.push({ x, y });
-      }
-    }
-  }
-
-  const requiredCells = CREATURE_TYPES.length * creaturesPerType;
-  if (openCells.length < requiredCells) {
-    throw new RangeError("Not enough open map cells to place all creatures.");
-  }
-
-  shuffleCells(openCells, random);
-
-  const creatures: Creature[] = [];
-  let cellIndex = 0;
-  for (const type of CREATURE_TYPES) {
-    for (let count = 0; count < creaturesPerType; count += 1) {
-      const { x, y } = openCells[cellIndex];
-      cellIndex += 1;
-      const { aiType, ...creature } = type;
-      creatures.push({
-        ...creature,
-        x,
-        y,
-        health: type.maxHealth,
-        ai: {
-          type: aiType,
-          originX: x,
-          originY: y,
-          hostile: aiType === "ape" && random() < 0.5,
-          provoked: false,
-        },
-      });
-    }
-  }
-  return creatures;
-}
-
-function shuffleCells(
-  cells: { x: number; y: number }[],
-  random: () => number,
-): void {
-  for (let index = cells.length - 1; index > 0; index -= 1) {
-    const swapIndex = Math.floor(random() * (index + 1));
-    [cells[index], cells[swapIndex]] = [cells[swapIndex], cells[index]];
-  }
 }
 
 export function getViewportOffset(
@@ -517,4 +302,259 @@ function resolveCreatureCollision(
       creatureDied: targetCreature.health <= damageToCreature,
     },
   };
+}
+
+export function createGameState(): GameState {
+  const map = createCellularMap();
+  const player = createPlayer(map);
+  const forest: GameMapState = {
+    id: "forest",
+    map,
+    player,
+    creatures: createCreatures(map, player, CELLULAR_CREATURES_PER_TYPE),
+    groundItems: [createHealthPotion(player.x + 1, player.y)],
+    exploredCells: new Set<number>(),
+  };
+  return {
+    currentMapId: forest.id,
+    mapStack: [forest.id],
+    maps: { [forest.id]: forest },
+    inventory: [],
+    turn: 1,
+  };
+}
+
+export function advancePlayerTurn(
+  game: GameState,
+  action: TurnAction | null,
+  log: MessageLog,
+): GameState {
+  let turnState = game;
+  if (action === "enter") {
+    const current = game.maps[game.currentMapId];
+    const entered =
+      current.map.environment === "cave"
+        ? descendCave(game)
+        : enterCave(game);
+    if (!entered) {
+      return game;
+    }
+    turnState = entered;
+  } else if (action === "ascend") {
+    const ascended = ascendMap(game);
+    if (!ascended) {
+      return game;
+    }
+    turnState = ascended;
+  }
+
+  const location = turnState.maps[turnState.currentMapId];
+  const direction =
+    action === "up" ||
+    action === "down" ||
+    action === "left" ||
+    action === "right"
+      ? action
+      : null;
+  const result = direction
+    ? movePlayer(location.player, location.map, direction, location.creatures)
+    : { player: location.player, creatures: location.creatures };
+  const pickup = pickUpItemsAtPosition(result.player, location.groundItems);
+  const turn = turnState.turn + 1;
+  const creatureTurn = takeCreatureTurns(
+    location.map,
+    result.player,
+    result.creatures,
+    Math.random,
+    result.attackedCreatureAI,
+  );
+
+  log.advanceToTurn(turn);
+  for (const item of pickup.pickedUp) {
+    log.add(`Picked up ${item.name}`, turn);
+  }
+  if (result.combatDamage) {
+    const {
+      creatureName,
+      damageToCreature,
+      damageToPlayer,
+      creatureDied,
+    } = result.combatDamage;
+    log.add(
+      `You take ${damageToPlayer} damage, ${creatureName} takes ${damageToCreature} damage`,
+      turn,
+      "combat",
+    );
+    if (creatureDied) {
+      log.add(`The ${creatureName} dies`, turn, "combat");
+    }
+  }
+  for (const attack of creatureTurn.attacks) {
+    log.add(
+      `The ${attack.creatureName} attacks you for ${attack.damage} damage`,
+      turn,
+      "combat",
+    );
+  }
+
+  return {
+    ...turnState,
+    maps: {
+      ...turnState.maps,
+      [location.id]: {
+        ...location,
+        player: creatureTurn.player,
+        creatures: creatureTurn.creatures,
+        groundItems: pickup.remainingItems,
+      },
+    },
+    inventory: [...turnState.inventory, ...pickup.pickedUp],
+    turn,
+  };
+}
+
+export function getDirection(key: string): Direction | null {
+  switch (key) {
+    case "ArrowUp":
+      return "up";
+    case "ArrowDown":
+      return "down";
+    case "ArrowLeft":
+      return "left";
+    case "ArrowRight":
+      return "right";
+    default:
+      return null;
+  }
+}
+
+export function getTurnAction(key: string): TurnAction | null {
+  if (key === ".") {
+    return "wait";
+  }
+  if (key === ">") {
+    return "enter";
+  }
+  if (key === "<") {
+    return "ascend";
+  }
+  return getDirection(key);
+}
+
+function enterCave(game: GameState): GameState | null {
+  const forest = game.maps[game.currentMapId];
+  if (forest.map.cells[forest.player.x]?.[forest.player.y] !== CAVE_ENTRANCE) {
+    return null;
+  }
+  const entrance = forest.map.caveEntrances?.find(
+    ({ x, y }) => x === forest.player.x && y === forest.player.y,
+  );
+  if (!entrance) {
+    throw new Error("The cave entrance is missing its map metadata.");
+  }
+
+  const caveId = getCaveMapId(entrance.id, 0);
+  const maps = { ...game.maps };
+  if (!maps[caveId]) {
+    maps[caveId] = createCaveMapState(
+      caveId,
+      entrance.id,
+      0,
+      forest.id,
+      { x: forest.player.x, y: forest.player.y },
+    );
+  }
+  return {
+    ...game,
+    currentMapId: caveId,
+    mapStack: [...game.mapStack, caveId],
+    maps,
+  };
+}
+
+function descendCave(game: GameState): GameState | null {
+  const current = game.maps[game.currentMapId];
+  if (current.map.cells[current.player.x]?.[current.player.y] !== STAIRS_DOWN) {
+    return null;
+  }
+  if (current.caveEntranceId === undefined || current.depth === undefined) {
+    throw new Error("The cave level is missing its entrance or depth.");
+  }
+
+  const nextDepth = current.depth + 1;
+  const nextId = getCaveMapId(current.caveEntranceId, nextDepth);
+  const maps = { ...game.maps };
+  if (!maps[nextId]) {
+    maps[nextId] = createCaveMapState(
+      nextId,
+      current.caveEntranceId,
+      nextDepth,
+      current.id,
+      { x: current.player.x, y: current.player.y },
+    );
+  }
+  return {
+    ...game,
+    currentMapId: nextId,
+    mapStack: [...game.mapStack, nextId],
+    maps,
+  };
+}
+
+function ascendMap(game: GameState): GameState | null {
+  const current = game.maps[game.currentMapId];
+  if (current.map.cells[current.player.x]?.[current.player.y] !== STAIRS_UP) {
+    return null;
+  }
+  if (!current.parentMapId || !current.returnPosition) {
+    throw new Error("The cave level is missing its return destination.");
+  }
+  const parent = game.maps[current.parentMapId];
+  if (!parent || game.mapStack[game.mapStack.length - 2] !== parent.id) {
+    throw new Error("The cave map stack does not match its return destination.");
+  }
+  return {
+    ...game,
+    currentMapId: parent.id,
+    mapStack: game.mapStack.slice(0, -1),
+    maps: {
+      ...game.maps,
+      [parent.id]: {
+        ...parent,
+        player: {
+          ...parent.player,
+          ...current.returnPosition,
+        },
+      },
+    },
+  };
+}
+
+function createCaveMapState(
+  id: string,
+  caveEntranceId: string,
+  depth: number,
+  parentMapId: string,
+  returnPosition: { x: number; y: number },
+): GameMapState {
+  const caveLevel = createCaveLevel();
+  return {
+    id,
+    map: caveLevel.map,
+    player: {
+      ...createPlayer(caveLevel.map),
+      ...caveLevel.start,
+    },
+    creatures: [],
+    groundItems: caveLevel.mushrooms,
+    exploredCells: new Set<number>(),
+    caveEntranceId,
+    depth,
+    parentMapId,
+    returnPosition,
+  };
+}
+
+function getCaveMapId(caveEntranceId: string, depth: number): string {
+  return `cave:${caveEntranceId}:${depth}`;
 }

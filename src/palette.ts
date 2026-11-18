@@ -9,8 +9,8 @@ import {
   TALL_GRASS,
   TREE,
   WALL,
-} from "./game";
-import type { MapCell } from "./game";
+} from "./constants";
+import type { MapCell } from "./model";
 
 export interface ColorPair {
   foreground: string;

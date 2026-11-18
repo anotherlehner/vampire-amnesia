@@ -1,16 +1,8 @@
 import * as ROT from "rot-js";
 import {
   CAVE_ENTRANCE,
-  BaseItem,
-  Creature,
-  blocksMovementOrVision,
   FLOOR,
-  GameMap,
-  getInventoryEntries,
-  getViewportOffset,
   LOW_GRASS,
-  MapCell,
-  Player,
   ROCK,
   SHRUB,
   STAIRS_DOWN,
@@ -20,7 +12,10 @@ import {
   VIEWPORT_HEIGHT,
   VIEWPORT_WIDTH,
   WALL,
-} from "./game";
+} from "./constants";
+import { getInventoryEntries, getViewportOffset } from "./game";
+import type { BaseItem, Creature, GameMap, MapCell, Player } from "./model";
+import { blocksMovementOrVision } from "./map";
 import { getLogMessageColor, LogMessage } from "./messageLog";
 import { CAVE_PALETTE, DAY_PALETTE, NIGHT_PALETTE } from "./palette";
 import type { ColorPair, GamePalette } from "./palette";

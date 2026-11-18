@@ -1,13 +1,10 @@
 import * as ROT from "rot-js";
 import {
   CAVE_ENTRANCE,
-  CaveEntrance,
   FLOOR,
-  GameMap,
   LOW_GRASS,
   MAP_HEIGHT,
   MAP_WIDTH,
-  MapCell,
   TREE,
   SHRUB,
   ROCK,
@@ -17,9 +14,9 @@ import {
   VIEWPORT_HEIGHT,
   VIEWPORT_WIDTH,
   WALL,
-  blocksMovementOrVision,
-  createMushroom,
-} from "./game";
+} from "./constants";
+import { createMushroom } from "./factory";
+import type { CaveEntrance, GameMap, MapCell } from "./model";
 
 const CELLULAR_ITERATIONS = 4;
 const START_AREA_RADIUS = 1;
@@ -28,6 +25,10 @@ const CAVE_ROOM_COUNT_MIN = 4;
 const CAVE_ROOM_COUNT_VARIATION = 3;
 const CAVE_ROCK_CHANCE = 0.04;
 const CAVE_MUSHROOM_CHANCE = 0.002;
+
+export function blocksMovementOrVision(cell: MapCell): boolean {
+  return cell === WALL || cell === TREE || cell === ROCK;
+}
 
 export interface CaveLevel {
   map: GameMap;

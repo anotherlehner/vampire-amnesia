@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  createPlayer,
   FLOOR,
-  GameMap,
   LOW_GRASS,
   ROCK,
   STAIRS_DOWN,
@@ -12,7 +10,9 @@ import {
   VIEWPORT_HEIGHT,
   VIEWPORT_WIDTH,
   WALL,
-} from "../src/game";
+} from "../src/constants";
+import { createPlayer } from "../src/factory";
+import type { GameMap } from "../src/model";
 import {
   drawInventoryScreen,
   drawGame,

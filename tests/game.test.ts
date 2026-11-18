@@ -1,27 +1,31 @@
 import { describe, expect, it } from "vitest";
 import {
-  blocksMovementOrVision,
-  createPlayer,
-  createHealthPotion,
-  createCreatures,
-  CELLULAR_CREATURES_PER_TYPE,
-  FLOOR,
-  GameMap,
   getInventoryEntries,
   getViewportOffset,
-  LOW_GRASS,
-  MAP_HEIGHT,
-  MAP_WIDTH,
   movePlayer,
   pickUpItemsAtPosition,
   useInventoryItem,
+} from "../src/game";
+import {
+  createPlayer,
+  createHealthPotion,
+  createCreatures,
+} from "../src/factory";
+import {
+  CELLULAR_CREATURES_PER_TYPE,
+  FLOOR,
+  LOW_GRASS,
+  MAP_HEIGHT,
+  MAP_WIDTH,
   SHRUB,
   TREE,
   TALL_GRASS,
   VIEWPORT_HEIGHT,
   VIEWPORT_WIDTH,
   WALL,
-} from "../src/game";
+} from "../src/constants";
+import type { GameMap } from "../src/model";
+import { blocksMovementOrVision } from "../src/map";
 
 function createTestMap(width = MAP_WIDTH, height = MAP_HEIGHT): GameMap {
   const cells = Array.from({ length: width }, (_, x) =>

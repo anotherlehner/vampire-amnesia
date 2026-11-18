@@ -1,4 +1,4 @@
-import type { Creature, Player } from "./game";
+import type { Creature, Player } from "./model";
 
 export type CreatureAIType = "ape" | "monkey" | "gargoyle" | "tortoise";
 export type CreatureMovement = "ground" | "tree" | "flying";
