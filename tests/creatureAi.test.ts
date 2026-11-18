@@ -291,6 +291,24 @@ describe("creature AI", () => {
     expect(result.creatures[0]).toMatchObject({ x: 6, y: 5 });
   });
 
+  it("lets a gargoyle approach and attack a diagonally offset player", () => {
+    const map = createMap();
+    const player = createPlayer(7, 7);
+    let creatures = [createCreature("gargoyle", 5, 5)];
+
+    for (let turn = 0; turn < 3; turn += 1) {
+      creatures = takeCreatureTurns(map, player, creatures, () => 0).creatures;
+    }
+
+    expect(creatures[0]).toMatchObject({ x: 6, y: 7 });
+
+    const attackTurn = takeCreatureTurns(map, player, creatures, () => 0);
+    expect(attackTurn.player.health).toBe(24);
+    expect(attackTurn.attacks).toEqual([
+      { creatureName: "gargoyle", damage: 6 },
+    ]);
+  });
+
   it("does not give a player-attacked creature a second action that turn", () => {
     const map = createMap();
     const player = createPlayer(5, 5);

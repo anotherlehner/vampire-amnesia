@@ -83,8 +83,10 @@
       context.player.y
     );
     if (distanceToPlayer <= GARGOYLE_ALERT_RADIUS) {
+      console.log("Gargoyle is moving toward player");
       return moveTowardPlayer(context, "flying");
     }
+    console.log("Gargoyle is moving randomly");
     return chooseRandomMove(context, "flying");
   }
   function moveTowardPlayer(context, movement, homeRadius) {
@@ -92,14 +94,14 @@
     if (chebyshevDistance(creature.x, creature.y, player.x, player.y) <= 1) {
       return { type: "attack" };
     }
-    const currentDistance = chebyshevDistance(
+    const currentDistance = manhattanDistance(
       creature.x,
       creature.y,
       player.x,
       player.y
     );
     const candidates = getMoves(context, movement, homeRadius).filter(
-      ({ x, y }) => chebyshevDistance(x, y, player.x, player.y) < currentDistance
+      ({ x, y }) => manhattanDistance(x, y, player.x, player.y) < currentDistance
     );
     return moveTowardCandidates(context, candidates);
   }
@@ -108,7 +110,7 @@
     if (chebyshevDistance(creature.x, creature.y, player.x, player.y) <= 1) {
       return { type: "attack" };
     }
-    const currentDistance = chebyshevDistance(
+    const currentDistance = manhattanDistance(
       creature.x,
       creature.y,
       player.x,
@@ -117,7 +119,7 @@
     return chooseCandidate(
       context,
       candidates.filter(
-        ({ x, y }) => chebyshevDistance(x, y, player.x, player.y) < currentDistance
+        ({ x, y }) => manhattanDistance(x, y, player.x, player.y) < currentDistance
       )
     );
   }
@@ -156,6 +158,9 @@
   }
   function chebyshevDistance(firstX, firstY, secondX, secondY) {
     return Math.max(Math.abs(firstX - secondX), Math.abs(firstY - secondY));
+  }
+  function manhattanDistance(firstX, firstY, secondX, secondY) {
+    return Math.abs(firstX - secondX) + Math.abs(firstY - secondY);
   }
 
   // src/game.ts
