@@ -17,10 +17,11 @@ import {
   drawWelcomeScreen,
   FIELD_OF_VIEW_RADIUS,
   formatGameTime,
+  getPaletteForTurn,
   GameDisplay,
   LOG_LINE_COUNT,
 } from "../src/renderer";
-import { LOG_MESSAGE_COLORS } from "../src/messageLog";
+import { DAY_PALETTE, NIGHT_PALETTE } from "../src/palette";
 
 // SKIPPED test: keyboard startup, turn handling, and showWindow responses need
 // a real canvas event target; mocking ROT's browser display would be overly complex.
@@ -60,7 +61,7 @@ function createTestMap(width = 100, height = 100): GameMap {
 describe("drawGame", () => {
   it("draws centered text in a bordered gray window", () => {
     const display = new RecordingDisplay();
-    drawWindow(display, "You died. Press r to restart.");
+    drawWindow(display, "You died. Press r to restart.", DAY_PALETTE);
 
     const rows = new Map<number, DrawCall[]>();
     for (const call of display.calls) {
@@ -89,7 +90,7 @@ describe("drawGame", () => {
   it("wraps multiline and long words inside the window border", () => {
     const display = new RecordingDisplay();
     const longWord = "A".repeat(VIEWPORT_WIDTH);
-    drawWindow(display, `First line\n${longWord}`);
+    drawWindow(display, `First line\n${longWord}`, DAY_PALETTE);
 
     const rows = new Map<number, Map<number, string>>();
     for (const { x, y, glyph } of display.calls) {
@@ -118,7 +119,7 @@ describe("drawGame", () => {
 
   it("prompts the player to press any key to start", () => {
     const display = new RecordingDisplay();
-    drawWelcomeScreen(display);
+    drawWelcomeScreen(display, NIGHT_PALETTE);
 
     const renderedText = display.calls
       .filter(({ y }) => [13, 20].includes(y))
@@ -151,7 +152,7 @@ describe("drawGame", () => {
         .sort(([firstX], [secondX]) => firstX - secondX)
         .map(([, glyph]) => glyph)
         .join("");
-    expect(rowText(0)).toContain("TIME: 08:03:25 PM");
+    expect(rowText(0)).toContain("TIME: 08:06:50 PM");
     expect(rowText(0)).not.toContain("TICK:");
     expect(rowText(0)).toContain("HP:");
     expect(rowText(0)).toContain("20/30");
@@ -165,13 +166,13 @@ describe("drawGame", () => {
     expect(rowText(3).trimEnd()).toBe("(a) health potion x2");
   });
 
-  it("formats a 12-hour clock that advances five seconds per turn", () => {
+  it("formats a 12-hour clock that advances ten seconds per turn", () => {
     expect(formatGameTime(1)).toBe("08:00:00 PM");
-    expect(formatGameTime(2)).toBe("08:00:05 PM");
-    expect(formatGameTime(7201)).toBe("06:00:00 AM");
-    expect(formatGameTime(8641)).toBe("08:00:00 AM");
-    expect(formatGameTime(15841)).toBe("06:00:00 PM");
-    expect(formatGameTime(17281)).toBe("08:00:00 PM");
+    expect(formatGameTime(2)).toBe("08:00:10 PM");
+    expect(formatGameTime(3601)).toBe("06:00:00 AM");
+    expect(formatGameTime(4321)).toBe("08:00:00 AM");
+    expect(formatGameTime(7921)).toBe("06:00:00 PM");
+    expect(formatGameTime(8641)).toBe("08:00:00 PM");
   });
 
   it("uses yellow for daytime and purple for nighttime", () => {
@@ -186,8 +187,10 @@ describe("drawGame", () => {
     };
 
     expect(clockBackgroundAt(1)).toBe("#800080");
-    expect(clockBackgroundAt(7201)).toBe("#ffff00");
-    expect(clockBackgroundAt(15841)).toBe("#800080");
+    expect(clockBackgroundAt(3601)).toBe("#ffff00");
+    expect(clockBackgroundAt(7921)).toBe("#800080");
+    expect(getPaletteForTurn(3601)).toBe(DAY_PALETTE);
+    expect(getPaletteForTurn(1)).toBe(NIGHT_PALETTE);
   });
 
   it("draws the HUD, terrain, player, and four log rows", () => {
@@ -223,30 +226,36 @@ describe("drawGame", () => {
       x: 0,
       y: 0,
       glyph: "T",
-      foreground: "#000000",
-      background: "#ffffff",
+      foreground: NIGHT_PALETTE.statusBar.foreground,
+      background: NIGHT_PALETTE.statusBar.background,
     });
     expect(
       display.calls.some(
-        ({ glyph, foreground }) => glyph === "." && foreground === "#5c4033",
+        ({ glyph, foreground }) =>
+          glyph === "." &&
+          foreground === NIGHT_PALETTE.terrain.visible[FLOOR],
       ),
     ).toBe(true);
     expect(
       display.calls.some(
-        ({ glyph, foreground }) => glyph === "@" && foreground === "#ffffff",
+        ({ glyph, foreground }) =>
+          glyph === "@" &&
+          foreground === NIGHT_PALETTE.entities.player.foreground,
       ),
     ).toBe(true);
     expect(
       display.calls.some(
-        ({ glyph, foreground }) => glyph === "m" && foreground === "#ffffff",
+        ({ glyph, foreground }) =>
+          glyph === "m" &&
+          foreground === NIGHT_PALETTE.entities.creature.foreground,
       ),
     ).toBe(true);
     expect(display.calls).toContainEqual({
       x: 4,
       y: 4,
       glyph: "!",
-      foreground: "#ffd54f",
-      background: "#000000",
+      foreground: NIGHT_PALETTE.entities.item.foreground,
+      background: NIGHT_PALETTE.entities.item.background,
     });
     expect(
       display.calls.some(
@@ -258,6 +267,70 @@ describe("drawGame", () => {
         ({ y, glyph }) => y === VIEWPORT_HEIGHT + 5 && glyph === " ",
       ),
     ).toBe(true);
+  });
+
+  it("uses the daytime palette for the full game render", () => {
+    const display = new RecordingDisplay();
+    const map = createTestMap(6, 6);
+    map.cells[2][1] = LOW_GRASS;
+    const player = createPlayer(map);
+    const state = {
+      map,
+      player,
+      creatures: [{
+        x: 1,
+        y: 1,
+        glyph: "G",
+        name: "Gargoyle",
+        health: 10,
+        maxHealth: 10,
+        damage: 6,
+        ai: {
+          type: "gargoyle" as const,
+          originX: 1,
+          originY: 1,
+          hostile: false,
+        },
+      }],
+      groundItems: [{ name: "health potion", glyph: "!", x: 4, y: 3 }],
+      turn: 3601,
+      logMessages: [
+        { text: "Welcome", turn: 3601, kind: "welcome" as const },
+      ],
+    };
+
+    drawGame(display, state);
+
+    const callAt = (x: number, y: number): DrawCall | undefined =>
+      display.calls
+        .filter((call) => call.x === x && call.y === y)
+        .slice(-1)[0];
+    expect(callAt(2, 2)).toMatchObject({
+      glyph: ",",
+      foreground: DAY_PALETTE.terrain.visible[LOW_GRASS],
+      background: DAY_PALETTE.terrain.background,
+    });
+    expect(callAt(1, 2)).toMatchObject({
+      glyph: "G",
+      foreground: DAY_PALETTE.entities.creature.foreground,
+      background: DAY_PALETTE.entities.creature.background,
+    });
+    expect(callAt(player.x, player.y + 1)).toMatchObject({
+      glyph: player.glyph,
+      foreground: DAY_PALETTE.entities.player.foreground,
+      background: DAY_PALETTE.entities.player.background,
+    });
+    expect(callAt(4, 4)).toMatchObject({
+      glyph: "!",
+      foreground: DAY_PALETTE.entities.item.foreground,
+      background: DAY_PALETTE.entities.item.background,
+    });
+    expect(callAt("TIME: ".length, 0)?.background).toBe(
+      DAY_PALETTE.statusBar.clock.background,
+    );
+    expect(callAt(0, VIEWPORT_HEIGHT + 2)?.foreground).toBe(
+      DAY_PALETTE.messages.welcome,
+    );
   });
 
   it("shows a ten-column health bar with green health and red damage", () => {
@@ -283,10 +356,16 @@ describe("drawGame", () => {
           .slice(-1)[0]?.background,
       );
       expect(
-        backgrounds.filter((background) => background === "#00aa00"),
+        backgrounds.filter(
+          (background) =>
+            background === NIGHT_PALETTE.statusBar.health.healthy.background,
+        ),
       ).toHaveLength(green);
       expect(
-        backgrounds.filter((background) => background === "#ff0000"),
+        backgrounds.filter(
+          (background) =>
+            background === NIGHT_PALETTE.statusBar.health.damaged.background,
+        ),
       ).toHaveLength(red);
       const status = [...new Map(
         display.calls
@@ -303,6 +382,28 @@ describe("drawGame", () => {
     checkBar(30, 10, 0);
     checkBar(15, 5, 5);
     checkBar(0, 0, 10);
+  });
+
+  it("uses readable health-number contrast in both status-bar palettes", () => {
+    const display = new RecordingDisplay();
+    const player = createPlayer(createTestMap());
+    const healthNumberAt = (turn: number): DrawCall | undefined => {
+      display.calls = [];
+      drawInventoryScreen(display, player, turn, []);
+      const barStart = `TIME: ${formatGameTime(turn)}          HP: `.length;
+      return display.calls
+        .filter(({ x, y }) => x === barStart + 2 && y === 0)
+        .slice(-1)[0];
+    };
+
+    expect(healthNumberAt(1)).toMatchObject({
+      foreground: NIGHT_PALETTE.statusBar.health.healthy.foreground,
+      background: NIGHT_PALETTE.statusBar.health.healthy.background,
+    });
+    expect(healthNumberAt(3601)).toMatchObject({
+      foreground: DAY_PALETTE.statusBar.health.healthy.foreground,
+      background: DAY_PALETTE.statusBar.health.healthy.background,
+    });
   });
 
   it("renders terrain and recent log messages with their colors", () => {
@@ -326,17 +427,23 @@ describe("drawGame", () => {
 
     expect(
       display.calls.some(
-        ({ glyph, foreground }) => glyph === "#" && foreground === "#808080",
+        ({ glyph, foreground }) =>
+          glyph === "#" &&
+          foreground === NIGHT_PALETTE.terrain.visible[WALL],
       ),
     ).toBe(true);
     expect(
       display.calls.some(
-        ({ glyph, foreground }) => glyph === "," && foreground === "#8bc34a",
+        ({ glyph, foreground }) =>
+          glyph === "," &&
+          foreground === NIGHT_PALETTE.terrain.visible[LOW_GRASS],
       ),
     ).toBe(true);
     expect(
       display.calls.some(
-        ({ glyph, foreground }) => glyph === ";" && foreground === "#4caf50",
+        ({ glyph, foreground }) =>
+          glyph === ";" &&
+          foreground === NIGHT_PALETTE.terrain.visible[TALL_GRASS],
       ),
     ).toBe(true);
     expect(
@@ -344,7 +451,7 @@ describe("drawGame", () => {
         ({ y, glyph, foreground }) =>
           y === VIEWPORT_HEIGHT + 2 &&
           glyph === "n" &&
-          foreground === "#ffffff",
+          foreground === NIGHT_PALETTE.messages.bright,
       ),
     ).toBe(true);
     expect(
@@ -352,7 +459,7 @@ describe("drawGame", () => {
         ({ y, glyph, foreground }) =>
           y === VIEWPORT_HEIGHT + 3 &&
           glyph === "o" &&
-          foreground === "#a0a0a0",
+          foreground === NIGHT_PALETTE.messages.dim,
       ),
     ).toBe(true);
   });
@@ -380,11 +487,15 @@ describe("drawGame", () => {
         ({ x, y }) => x === column && y === VIEWPORT_HEIGHT + row + 2,
       )?.foreground;
 
-    expect(colorAt(0, 0)).toBe(LOG_MESSAGE_COLORS.welcome);
-    expect(colorAt(1, 0)).toBe(LOG_MESSAGE_COLORS.combat);
-    expect(colorAt(1, combatText.indexOf("1"))).toBe(LOG_MESSAGE_COLORS.damage);
-    expect(colorAt(1, combatText.indexOf("5"))).toBe(LOG_MESSAGE_COLORS.damage);
-    expect(colorAt(2, 0)).toBe(LOG_MESSAGE_COLORS.bright);
+    expect(colorAt(0, 0)).toBe(NIGHT_PALETTE.messages.welcome);
+    expect(colorAt(1, 0)).toBe(NIGHT_PALETTE.messages.combat);
+    expect(colorAt(1, combatText.indexOf("1"))).toBe(
+      NIGHT_PALETTE.messages.damage,
+    );
+    expect(colorAt(1, combatText.indexOf("5"))).toBe(
+      NIGHT_PALETTE.messages.damage,
+    );
+    expect(colorAt(2, 0)).toBe(NIGHT_PALETTE.messages.bright);
   });
 
   it("shows descriptions and highlights the cursor in look mode", () => {
@@ -455,8 +566,8 @@ describe("drawGame", () => {
       x: cursor.x,
       y: cursor.y + 1,
       glyph: player.glyph,
-      foreground: "#000000",
-      background: "#ffffff",
+      foreground: NIGHT_PALETTE.cursor.foreground,
+      background: NIGHT_PALETTE.cursor.background,
     });
   });
 
@@ -488,8 +599,8 @@ describe("drawGame", () => {
       x: 0,
       y: 18,
       glyph: ".",
-      foreground: "#241914",
-      background: "#000000",
+      foreground: NIGHT_PALETTE.terrain.explored[FLOOR],
+      background: NIGHT_PALETTE.terrain.background,
     });
     expect(
       display.calls.find(({ x, y }) => x === 55 && y === 18),
@@ -497,8 +608,8 @@ describe("drawGame", () => {
       x: 55,
       y: 18,
       glyph: " ",
-      foreground: "#000000",
-      background: "#000000",
+      foreground: NIGHT_PALETTE.terrain.unseen.foreground,
+      background: NIGHT_PALETTE.terrain.unseen.background,
     });
     expect(
       display.calls.find(({ x, y }) => x === 29 && y === 18),
@@ -506,8 +617,8 @@ describe("drawGame", () => {
       x: 29,
       y: 18,
       glyph: ".",
-      foreground: "#5c4033",
-      background: "#000000",
+      foreground: NIGHT_PALETTE.terrain.visible[FLOOR],
+      background: NIGHT_PALETTE.terrain.background,
     });
   });
 
@@ -533,15 +644,15 @@ describe("drawGame", () => {
       x: 23,
       y: 18,
       glyph: "#",
-      foreground: "#808080",
-      background: "#000000",
+      foreground: NIGHT_PALETTE.terrain.visible[WALL],
+      background: NIGHT_PALETTE.terrain.background,
     });
     expect(display.calls.find(({ x, y }) => x === 24 && y === 18)).toEqual({
       x: 24,
       y: 18,
       glyph: " ",
-      foreground: "#000000",
-      background: "#000000",
+      foreground: NIGHT_PALETTE.terrain.unseen.foreground,
+      background: NIGHT_PALETTE.terrain.unseen.background,
     });
   });
 
@@ -567,15 +678,15 @@ describe("drawGame", () => {
       x: 23,
       y: 18,
       glyph: "T",
-      foreground: "#1b5e20",
-      background: "#000000",
+      foreground: NIGHT_PALETTE.terrain.visible[TREE],
+      background: NIGHT_PALETTE.terrain.background,
     });
     expect(display.calls.find(({ x, y }) => x === 24 && y === 18)).toEqual({
       x: 24,
       y: 18,
       glyph: " ",
-      foreground: "#000000",
-      background: "#000000",
+      foreground: NIGHT_PALETTE.terrain.unseen.foreground,
+      background: NIGHT_PALETTE.terrain.unseen.background,
     });
   });
 });

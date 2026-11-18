@@ -168,6 +168,7 @@ function start(target: HTMLElement | string): void {
       const response = renderer.showWindow(
         `You died after ${game.turn} turns. Press r to restart.`,
         ["r"],
+        game.turn,
       );
       void response.then((key) => {
         if (key.toLowerCase() !== "r") {

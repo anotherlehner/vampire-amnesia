@@ -1,3 +1,5 @@
+import type { GamePalette } from "./palette";
+
 export interface LogMessage {
   text: string;
   turn: number;
@@ -7,15 +9,6 @@ export interface LogMessage {
 export type LogMessageKind = "welcome" | "combat";
 
 export const MESSAGE_EXPIRATION_TURNS = 10;
-
-export const LOG_MESSAGE_COLORS = {
-  bright: "#ffffff",
-  dim: "#a0a0a0",
-  dimmest: "#606060",
-  welcome: "#0000ff",
-  combat: "#ffa500",
-  damage: "#ff0000",
-} as const;
 
 function isActiveMessage(message: LogMessage, currentTurn: number): boolean {
   const age = currentTurn - message.turn + 1;
@@ -45,24 +38,25 @@ export class MessageLog {
 export function getLogMessageColor(
   message: LogMessage,
   currentTurn: number,
+  palette: GamePalette["messages"],
   characterIndex?: number,
 ): string {
   if (message.kind === "welcome") {
-    return LOG_MESSAGE_COLORS.welcome;
+    return palette.welcome;
   }
   if (message.kind === "combat") {
     return characterIndex !== undefined &&
       /\d/.test(message.text[characterIndex] ?? "")
-      ? LOG_MESSAGE_COLORS.damage
-      : LOG_MESSAGE_COLORS.combat;
+      ? palette.damage
+      : palette.combat;
   }
 
   const age = currentTurn - message.turn + 1;
   if (age <= 3) {
-    return LOG_MESSAGE_COLORS.bright;
+    return palette.bright;
   }
   if (age <= 6) {
-    return LOG_MESSAGE_COLORS.dim;
+    return palette.dim;
   }
-  return LOG_MESSAGE_COLORS.dimmest;
+  return palette.dimmest;
 }

@@ -18,23 +18,15 @@ import {
   WALL,
 } from "./game";
 import { getLogMessageColor, LogMessage } from "./messageLog";
+import { DAY_PALETTE, NIGHT_PALETTE } from "./palette";
+import type { ColorPair, GamePalette } from "./palette";
 
-const WHITE = "#ffffff";
-const BLACK = "#000000";
-const WINDOW_GRAY = "#808080";
-const WINDOW_BORDER = "#404040";
-const STONE_GRAY = "#808080";
-const DIRT_BROWN = "#5c4033";
 const HEALTH_BAR_WIDTH = 10;
-const HEALTH_GREEN = "#00aa00";
-const HEALTH_RED = "#ff0000";
 const GAME_START_TIME_SECONDS = 20 * 60 * 60;
 const GAME_SECONDS_PER_TURN = 10;
 const SECONDS_PER_DAY = 24 * 60 * 60;
 const DAY_START_HOUR = 6;
 const NIGHT_START_HOUR = 18;
-const DAY_CLOCK_BACKGROUND = "#ffff00";
-const NIGHT_CLOCK_BACKGROUND = "#800080";
 const PLAY_AREA_TOP = 1;
 const SEPARATOR_ROW = PLAY_AREA_TOP + VIEWPORT_HEIGHT;
 const LOG_START_ROW = SEPARATOR_ROW + 1;
@@ -42,16 +34,13 @@ export const LOG_LINE_COUNT = 4;
 export const FIELD_OF_VIEW_RADIUS = 20;
 const DISPLAY_HEIGHT = LOG_START_ROW + LOG_LINE_COUNT;
 
-const TILE_APPEARANCE: Record<
-  MapCell,
-  { glyph: string; foreground: string }
-> = {
-  [FLOOR]: { glyph: ".", foreground: DIRT_BROWN },
-  [WALL]: { glyph: "#", foreground: STONE_GRAY },
-  [LOW_GRASS]: { glyph: ",", foreground: "#8bc34a" },
-  [TALL_GRASS]: { glyph: ";", foreground: "#4caf50" },
-  [SHRUB]: { glyph: "*", foreground: "#388e3c" },
-  [TREE]: { glyph: "T", foreground: "#1b5e20" },
+const TILE_GLYPHS: Record<MapCell, string> = {
+  [FLOOR]: ".",
+  [WALL]: "#",
+  [LOW_GRASS]: ",",
+  [TALL_GRASS]: ";",
+  [SHRUB]: "*",
+  [TREE]: "T",
 };
 
 export interface GameDisplay {
@@ -77,7 +66,11 @@ export interface GameRenderState {
 export interface GameRenderer {
   canvas: HTMLElement;
   render: (state: GameRenderState) => void;
-  showWindow: (text: string, responseKeys: string[]) => Promise<string>;
+  showWindow: (
+    text: string,
+    responseKeys: string[],
+    turn: number,
+  ) => Promise<string>;
   showWelcomeScreen: () => void;
   showInventoryScreen: (
     player: Player,
@@ -142,15 +135,20 @@ export function createRenderer(target: HTMLElement | string): GameRenderer {
       }
       drawGame(display, state, exploredCells);
     },
-    showWindow: (text, responseKeys) =>
-      showWindow(display, canvas, text, responseKeys),
-    showWelcomeScreen: () => drawWelcomeScreen(display),
+    showWindow: (text, responseKeys, turn) =>
+      showWindow(display, canvas, text, responseKeys, getPaletteForTurn(turn)),
+    showWelcomeScreen: () =>
+      drawWelcomeScreen(display, getPaletteForTurn(1)),
     showInventoryScreen: (player, turn, items) =>
       drawInventoryScreen(display, player, turn, items),
   };
 }
 
-export function drawWindow(display: GameDisplay, text: string): void {
+export function drawWindow(
+  display: GameDisplay,
+  text: string,
+  palette: GamePalette,
+): void {
   const lines = wrapWindowText(text, VIEWPORT_WIDTH - 4);
   const windowWidth = Math.min(
     VIEWPORT_WIDTH,
@@ -175,8 +173,8 @@ export function drawWindow(display: GameDisplay, text: string): void {
         left + x,
         top + y,
         glyph,
-        WINDOW_BORDER,
-        WINDOW_GRAY,
+        palette.window.border,
+        palette.window.background,
       );
     }
   }
@@ -188,8 +186,8 @@ export function drawWindow(display: GameDisplay, text: string): void {
         textLeft + x,
         top + index + 1,
         line[x],
-        BLACK,
-        WINDOW_GRAY,
+        palette.window.foreground,
+        palette.window.background,
       );
     }
   });
@@ -200,12 +198,13 @@ function showWindow(
   canvas: HTMLElement,
   text: string,
   responseKeys: string[],
+  palette: GamePalette,
 ): Promise<string> {
   if (responseKeys.length === 0) {
     throw new RangeError("A window must accept at least one response key.");
   }
 
-  drawWindow(display, text);
+  drawWindow(display, text, palette);
   const acceptedKeys = new Set(responseKeys.map((key) => key.toLowerCase()));
   return new Promise((resolve) => {
     const handleKey = (event: KeyboardEvent): void => {
@@ -247,10 +246,13 @@ function wrapWindowText(text: string, maxWidth: number): string[] {
   return lines;
 }
 
-export function drawWelcomeScreen(display: GameDisplay): void {
-  clearScreen(display);
-  drawCenteredRow(display, 13, "WELCOME TO VAMPIRE AMNESIA", WHITE);
-  drawCenteredRow(display, 20, "Press any key to start", WHITE);
+export function drawWelcomeScreen(
+  display: GameDisplay,
+  palette: GamePalette,
+): void {
+  clearScreen(display, palette);
+  drawCenteredRow(display, 13, "WELCOME TO VAMPIRE AMNESIA", palette.welcome);
+  drawCenteredRow(display, 20, "Press any key to start", palette.welcome);
 }
 
 export function drawInventoryScreen(
@@ -259,18 +261,31 @@ export function drawInventoryScreen(
   turn: number,
   items: BaseItem[],
 ): void {
-  clearScreen(display);
-  drawPlayerStatusBar(display, player, turn);
-  drawRow(display, 1, "Inventory", WHITE, BLACK);
-  drawRow(display, 2, "=".repeat(VIEWPORT_WIDTH), WHITE, BLACK);
+  const palette = getPaletteForTurn(turn);
+  clearScreen(display, palette);
+  drawPlayerStatusBar(display, player, turn, palette);
+  drawRow(
+    display,
+    1,
+    "Inventory",
+    palette.panel.foreground,
+    palette.panel.background,
+  );
+  drawRow(
+    display,
+    2,
+    "=".repeat(VIEWPORT_WIDTH),
+    palette.panel.foreground,
+    palette.panel.background,
+  );
 
   getInventoryEntries(items).forEach((entry, index) => {
     drawRow(
       display,
       index + 3,
       `(${entry.key}) ${entry.name} x${entry.count}`,
-      WHITE,
-      BLACK,
+      palette.panel.foreground,
+      palette.panel.background,
     );
   });
 }
@@ -281,19 +296,40 @@ export function drawGame(
   exploredCells: Set<number> = new Set<number>(),
 ): void {
   const { map, player, lookCursor } = state;
+  const palette = getPaletteForTurn(state.turn);
   const visibleCells = findVisibleCells(map, player, exploredCells);
   const viewport = getViewportOffset(map, player);
 
-  drawStatusBar(display, state);
-  drawTerrain(display, map, viewport, visibleCells, exploredCells);
-  drawCreatures(display, state.creatures, map, viewport, visibleCells);
-  drawGroundItems(display, state.groundItems ?? [], map, viewport, visibleCells);
-  drawPlayer(display, player, viewport);
+  drawStatusBar(display, state, palette);
+  drawTerrain(display, map, viewport, visibleCells, exploredCells, palette);
+  drawCreatures(display, state.creatures, map, viewport, visibleCells, palette);
+  drawGroundItems(
+    display,
+    state.groundItems ?? [],
+    map,
+    viewport,
+    visibleCells,
+    palette,
+  );
+  drawPlayer(display, player, viewport, palette);
   if (lookCursor) {
-    drawLookCursor(display, state, viewport, visibleCells, exploredCells);
+    drawLookCursor(
+      display,
+      state,
+      viewport,
+      visibleCells,
+      exploredCells,
+      palette,
+    );
   }
-  drawRow(display, SEPARATOR_ROW, "=".repeat(VIEWPORT_WIDTH), WHITE, BLACK);
-  drawBottomPanel(display, state);
+  drawRow(
+    display,
+    SEPARATOR_ROW,
+    "=".repeat(VIEWPORT_WIDTH),
+    palette.separator.foreground,
+    palette.separator.background,
+  );
+  drawBottomPanel(display, state, palette);
 }
 
 function findVisibleCells(
@@ -316,42 +352,48 @@ function findVisibleCells(
   return visibleCells;
 }
 
-function drawStatusBar(display: GameDisplay, state: GameRenderState): void {
+function drawStatusBar(
+  display: GameDisplay,
+  state: GameRenderState,
+  palette: GamePalette,
+): void {
   if (state.lookCursor) {
     drawRow(
       display,
       0,
       "Look Mode (move cursor with arrow keys)",
-      BLACK,
-      WHITE,
+      palette.statusBar.foreground,
+      palette.statusBar.background,
     );
     return;
   }
 
-  drawPlayerStatusBar(display, state.player, state.turn);
+  drawPlayerStatusBar(display, state.player, state.turn, palette);
 }
 
 function drawPlayerStatusBar(
   display: GameDisplay,
   player: Player,
   turn: number,
+  palette: GamePalette,
 ): void {
   const clock = formatGameTime(turn);
   const statusText = `TIME: ${clock}          HP: `;
-  drawRow(display, 0, statusText, BLACK, WHITE);
+  drawRow(
+    display,
+    0,
+    statusText,
+    palette.statusBar.foreground,
+    palette.statusBar.background,
+  );
 
-  const isDay = isDaytime(turn);
-  const clockBackground = isDay
-    ? DAY_CLOCK_BACKGROUND
-    : NIGHT_CLOCK_BACKGROUND;
-  const clockForeground = isDay ? BLACK : WHITE;
   for (let index = 0; index < clock.length; index += 1) {
     display.draw(
       "TIME: ".length + index,
       0,
       clock[index],
-      clockForeground,
-      clockBackground,
+      palette.statusBar.clock.foreground,
+      palette.statusBar.clock.background,
     );
   }
 
@@ -362,8 +404,17 @@ function drawPlayerStatusBar(
   const greenColumns = Math.round(healthRatio * HEALTH_BAR_WIDTH);
   const barStart = statusText.length;
   for (let column = 0; column < HEALTH_BAR_WIDTH; column += 1) {
-    const color = column < greenColumns ? HEALTH_GREEN : HEALTH_RED;
-    display.draw(barStart + column, 0, " ", color, color);
+    const colors =
+      column < greenColumns
+        ? palette.statusBar.health.healthy
+        : palette.statusBar.health.damaged;
+    display.draw(
+      barStart + column,
+      0,
+      " ",
+      colors.background,
+      colors.background,
+    );
   }
 
   const healthText = `${player.health}/${player.maxHealth}`.slice(
@@ -374,8 +425,17 @@ function drawPlayerStatusBar(
     barStart + Math.floor((HEALTH_BAR_WIDTH - healthText.length) / 2);
   for (let index = 0; index < healthText.length; index += 1) {
     const column = textStart + index;
-    const color = column - barStart < greenColumns ? HEALTH_GREEN : HEALTH_RED;
-    display.draw(column, 0, healthText[index], WHITE, color);
+    const colors =
+      column - barStart < greenColumns
+        ? palette.statusBar.health.healthy
+        : palette.statusBar.health.damaged;
+    display.draw(
+      column,
+      0,
+      healthText[index],
+      colors.foreground,
+      colors.background,
+    );
   }
 }
 
@@ -395,6 +455,10 @@ function isDaytime(turn: number): boolean {
   return hour24 >= DAY_START_HOUR && hour24 < NIGHT_START_HOUR;
 }
 
+export function getPaletteForTurn(turn: number): GamePalette {
+  return isDaytime(turn) ? DAY_PALETTE : NIGHT_PALETTE;
+}
+
 function getSecondsIntoDay(turn: number): number {
   return (
     (GAME_START_TIME_SECONDS + (turn - 1) * GAME_SECONDS_PER_TURN) %
@@ -408,6 +472,7 @@ function drawTerrain(
   viewport: { x: number; y: number },
   visibleCells: ReadonlySet<number>,
   exploredCells: ReadonlySet<number>,
+  palette: GamePalette,
 ): void {
   for (let x = 0; x < VIEWPORT_WIDTH; x += 1) {
     for (let y = 0; y < VIEWPORT_HEIGHT; y += 1) {
@@ -424,13 +489,13 @@ function drawTerrain(
               mapX,
               mapY,
             );
-      const appearance = getTileAppearance(cell, visibility);
+      const appearance = getTileAppearance(cell, visibility, palette);
       display.draw(
         x,
         y + PLAY_AREA_TOP,
         appearance.glyph,
         appearance.foreground,
-        BLACK,
+        appearance.background,
       );
     }
   }
@@ -442,6 +507,7 @@ function drawCreatures(
   map: GameMap,
   viewport: { x: number; y: number },
   visibleCells: ReadonlySet<number>,
+  palette: GamePalette,
 ): void {
   for (const creature of creatures) {
     const screenX = creature.x - viewport.x;
@@ -454,8 +520,8 @@ function drawCreatures(
         screenX,
         screenY + PLAY_AREA_TOP,
         creature.glyph,
-        WHITE,
-        BLACK,
+        palette.entities.creature.foreground,
+        palette.entities.creature.background,
       );
     }
   }
@@ -467,6 +533,7 @@ function drawGroundItems(
   map: GameMap,
   viewport: { x: number; y: number },
   visibleCells: ReadonlySet<number>,
+  palette: GamePalette,
 ): void {
   for (const item of groundItems) {
     const screenX = item.x - viewport.x;
@@ -475,7 +542,13 @@ function drawGroundItems(
       isInViewport(screenX, screenY) &&
       visibleCells.has(item.y * map.width + item.x)
     ) {
-      display.draw(screenX, screenY + PLAY_AREA_TOP, item.glyph, "#ffd54f", BLACK);
+      display.draw(
+        screenX,
+        screenY + PLAY_AREA_TOP,
+        item.glyph,
+        palette.entities.item.foreground,
+        palette.entities.item.background,
+      );
     }
   }
 }
@@ -493,13 +566,14 @@ function drawPlayer(
   display: GameDisplay,
   player: Player,
   viewport: { x: number; y: number },
+  palette: GamePalette,
 ): void {
   display.draw(
     player.x - viewport.x,
     player.y - viewport.y + PLAY_AREA_TOP,
     player.glyph,
-    WHITE,
-    BLACK,
+    palette.entities.player.foreground,
+    palette.entities.player.background,
   );
 }
 
@@ -509,6 +583,7 @@ function drawLookCursor(
   viewport: { x: number; y: number },
   visibleCells: ReadonlySet<number>,
   exploredCells: ReadonlySet<number>,
+  palette: GamePalette,
 ): void {
   const { map, player, creatures, lookCursor } = state;
   if (!lookCursor) {
@@ -520,7 +595,7 @@ function drawLookCursor(
     cell === undefined
       ? "unseen"
       : getCellVisibility(visibleCells, exploredCells, map.width, x, y);
-  const tile = getTileAppearance(cell, visibility);
+  const tile = getTileAppearance(cell, visibility, palette);
   const creature = creatures.find(
     (candidate) =>
       candidate.x === x &&
@@ -542,24 +617,29 @@ function drawLookCursor(
     x - viewport.x,
     y - viewport.y + PLAY_AREA_TOP,
     glyph,
-    BLACK,
-    WHITE,
+    palette.cursor.foreground,
+    palette.cursor.background,
   );
 }
 
-function drawBottomPanel(display: GameDisplay, state: GameRenderState): void {
+function drawBottomPanel(
+  display: GameDisplay,
+  state: GameRenderState,
+  palette: GamePalette,
+): void {
   if (state.lookCursor) {
-    drawLookInformation(display, state, state.lookCursor);
+    drawLookInformation(display, state, state.lookCursor, palette);
     return;
   }
 
-  drawLogMessages(display, state.turn, state.logMessages);
+  drawLogMessages(display, state.turn, state.logMessages, palette);
 }
 
 function drawLookInformation(
   display: GameDisplay,
   state: GameRenderState,
   cursor: { x: number; y: number },
+  palette: GamePalette,
 ): void {
   const { x, y } = cursor;
   const item = (state.groundItems ?? []).find(
@@ -573,33 +653,47 @@ function drawLookInformation(
       ? "it's you"
       : creature?.name ?? "none";
   const cell = state.map.cells[x]?.[y];
-  drawRow(display, LOG_START_ROW, `Item: ${item?.name ?? "none"}`, WHITE, BLACK);
+  const { foreground, background } = palette.panel;
+  drawRow(
+    display,
+    LOG_START_ROW,
+    `Item: ${item?.name ?? "none"}`,
+    foreground,
+    background,
+  );
   drawRow(
     display,
     LOG_START_ROW + 1,
     `Creature: ${creatureDescription}`,
-    WHITE,
-    BLACK,
+    foreground,
+    background,
   );
   drawRow(
     display,
     LOG_START_ROW + 2,
     `Landscape: ${getLandscapeName(cell)}`,
-    WHITE,
-    BLACK,
+    foreground,
+    background,
   );
-  drawRow(display, LOG_START_ROW + 3, "", WHITE, BLACK);
+  drawRow(display, LOG_START_ROW + 3, "", foreground, background);
 }
 
 function drawLogMessages(
   display: GameDisplay,
   turn: number,
   logMessages: LogMessage[],
+  palette: GamePalette,
 ): void {
   for (let index = 0; index < LOG_LINE_COUNT; index += 1) {
     const message = logMessages[index];
     if (!message) {
-      drawRow(display, LOG_START_ROW + index, "", WHITE, BLACK);
+      drawRow(
+        display,
+        LOG_START_ROW + index,
+        "",
+        palette.messages.bright,
+        palette.messages.background,
+      );
       continue;
     }
 
@@ -608,8 +702,8 @@ function drawLogMessages(
         column,
         LOG_START_ROW + index,
         message.text[column] ?? " ",
-        getLogMessageColor(message, turn, column),
-        BLACK,
+        getLogMessageColor(message, turn, palette.messages, column),
+        palette.messages.background,
       );
     }
   }
@@ -637,28 +731,17 @@ function getLandscapeName(cell: MapCell | undefined): string {
 function getTileAppearance(
   cell: MapCell | undefined,
   visibility: CellVisibility,
-): { glyph: string; foreground: string } {
+  palette: GamePalette,
+): { glyph: string } & ColorPair {
   if (cell === undefined || visibility === "unseen") {
-    return { glyph: " ", foreground: BLACK };
+    return { glyph: " ", ...palette.terrain.unseen };
   }
 
-  const appearance = TILE_APPEARANCE[cell];
-  if (visibility === "visible") {
-    return appearance;
-  }
   return {
-    glyph: appearance.glyph,
-    foreground: darkenColor(appearance.foreground),
+    glyph: TILE_GLYPHS[cell],
+    foreground: palette.terrain[visibility][cell],
+    background: palette.terrain.background,
   };
-}
-
-function darkenColor(color: string): string {
-  const channels = [1, 3, 5].map((offset) =>
-    Math.floor(Number.parseInt(color.slice(offset, offset + 2), 16) * 0.4)
-      .toString(16)
-      .padStart(2, "0"),
-  );
-  return `#${channels.join("")}`;
 }
 
 function drawRow(
@@ -673,9 +756,15 @@ function drawRow(
   }
 }
 
-function clearScreen(display: GameDisplay): void {
+function clearScreen(display: GameDisplay, palette: GamePalette): void {
   for (let y = 0; y < DISPLAY_HEIGHT; y += 1) {
-    drawRow(display, y, "", WHITE, BLACK);
+    drawRow(
+      display,
+      y,
+      "",
+      palette.screen.foreground,
+      palette.screen.background,
+    );
   }
 }
 
@@ -683,10 +772,16 @@ function drawCenteredRow(
   display: GameDisplay,
   y: number,
   text: string,
-  foreground: string,
+  colors: ColorPair,
 ): void {
   const x = Math.max(Math.floor((VIEWPORT_WIDTH - text.length) / 2), 0);
   for (let index = 0; index < text.length && x + index < VIEWPORT_WIDTH; index += 1) {
-    display.draw(x + index, y, text[index], foreground, BLACK);
+    display.draw(
+      x + index,
+      y,
+      text[index],
+      colors.foreground,
+      colors.background,
+    );
   }
 }
