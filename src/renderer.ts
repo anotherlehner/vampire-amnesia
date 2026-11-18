@@ -71,6 +71,7 @@ export interface GameRenderer {
     responseKeys: string[],
     turn: number,
   ) => Promise<string>;
+  showHelpScreen: (turn: number) => void;
   showWelcomeScreen: () => void;
   showInventoryScreen: (
     player: Player,
@@ -137,6 +138,7 @@ export function createRenderer(target: HTMLElement | string): GameRenderer {
     },
     showWindow: (text, responseKeys, turn) =>
       showWindow(display, canvas, text, responseKeys, getPaletteForTurn(turn)),
+    showHelpScreen: (turn) => drawHelpScreen(display, turn),
     showWelcomeScreen: () =>
       drawWelcomeScreen(display, getPaletteForTurn(1)),
     showInventoryScreen: (player, turn, items) =>
@@ -253,6 +255,46 @@ export function drawWelcomeScreen(
   clearScreen(display, palette);
   drawCenteredRow(display, 13, "WELCOME TO VAMPIRE AMNESIA", palette.welcome);
   drawCenteredRow(display, 20, "Press any key to start", palette.welcome);
+}
+
+export function drawHelpScreen(display: GameDisplay, turn: number): void {
+  const palette = getPaletteForTurn(turn);
+  clearScreen(display, palette);
+  drawRow(
+    display,
+    0,
+    "Help",
+    palette.panel.foreground,
+    palette.panel.background,
+  );
+  drawRow(
+    display,
+    1,
+    "=".repeat(VIEWPORT_WIDTH),
+    palette.separator.foreground,
+    palette.separator.background,
+  );
+
+  const commands = [
+    "Any key: Start the game",
+    "Arrow keys: Move and attack",
+    ".: Wait a turn",
+    "h: Show this help screen",
+    "i: Open inventory",
+    "l: Look around",
+    "a-z: Use an inventory item (on the inventory screen)",
+    "Escape: Close help, inventory, or look mode",
+    "r: Restart after death",
+  ];
+  commands.forEach((command, index) => {
+    drawRow(
+      display,
+      index + 2,
+      command,
+      palette.panel.foreground,
+      palette.panel.background,
+    );
+  });
 }
 
 export function drawInventoryScreen(

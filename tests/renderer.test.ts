@@ -13,6 +13,7 @@ import {
 import {
   drawInventoryScreen,
   drawGame,
+  drawHelpScreen,
   drawWindow,
   drawWelcomeScreen,
   FIELD_OF_VIEW_RADIUS,
@@ -128,6 +129,35 @@ describe("drawGame", () => {
 
     expect(renderedText).toContain("WELCOME TO VAMPIRE AMNESIA");
     expect(renderedText).toContain("Press any key to start");
+  });
+
+  it("lists the key commands on the help screen", () => {
+    const display = new RecordingDisplay();
+    drawHelpScreen(display, 1);
+
+    const rowText = (y: number): string => {
+      const row = new Map<number, string>();
+      for (const call of display.calls.filter((candidate) => candidate.y === y)) {
+        row.set(call.x, call.glyph);
+      }
+      return [...row.entries()]
+        .sort(([firstX], [secondX]) => firstX - secondX)
+        .map(([, glyph]) => glyph)
+        .join("")
+        .trimEnd();
+    };
+
+    expect(rowText(0)).toBe("Help");
+    expect(rowText(1)).toBe("=".repeat(VIEWPORT_WIDTH));
+    expect(rowText(2)).toBe("Any key: Start the game");
+    expect(rowText(3)).toBe("Arrow keys: Move and attack");
+    expect(rowText(4)).toBe(".: Wait a turn");
+    expect(rowText(5)).toBe("h: Show this help screen");
+    expect(rowText(6)).toBe("i: Open inventory");
+    expect(rowText(7)).toBe("l: Look around");
+    expect(rowText(8)).toBe("a-z: Use an inventory item");
+    expect(rowText(9)).toBe("Escape: Close help, inventory, or look mode");
+    expect(rowText(10)).toBe("r: Restart after death");
   });
 
   it("lists inventory items and gives the return control", () => {

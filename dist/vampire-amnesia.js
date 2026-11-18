@@ -4242,6 +4242,7 @@ void main() {
         drawGame(display, state, exploredCells);
       },
       showWindow: (text, responseKeys, turn) => showWindow(display, canvas, text, responseKeys, getPaletteForTurn(turn)),
+      showHelpScreen: (turn) => drawHelpScreen(display, turn),
       showWelcomeScreen: () => drawWelcomeScreen(display, getPaletteForTurn(1)),
       showInventoryScreen: (player, turn, items) => drawInventoryScreen(display, player, turn, items)
     };
@@ -4329,6 +4330,44 @@ void main() {
     clearScreen(display, palette);
     drawCenteredRow(display, 13, "WELCOME TO VAMPIRE AMNESIA", palette.welcome);
     drawCenteredRow(display, 20, "Press any key to start", palette.welcome);
+  }
+  function drawHelpScreen(display, turn) {
+    const palette = getPaletteForTurn(turn);
+    clearScreen(display, palette);
+    drawRow(
+      display,
+      0,
+      "Help",
+      palette.panel.foreground,
+      palette.panel.background
+    );
+    drawRow(
+      display,
+      1,
+      "=".repeat(VIEWPORT_WIDTH),
+      palette.separator.foreground,
+      palette.separator.background
+    );
+    const commands = [
+      "Any key: Start the game",
+      "Arrow keys: Move and attack",
+      ".: Wait a turn",
+      "h: Show this help screen",
+      "i: Open inventory",
+      "l: Look around",
+      "a-z: Use an inventory item (on the inventory screen)",
+      "Escape: Close help, inventory, or look mode",
+      "r: Restart after death"
+    ];
+    commands.forEach((command, index) => {
+      drawRow(
+        display,
+        index + 2,
+        command,
+        palette.panel.foreground,
+        palette.panel.background
+      );
+    });
   }
   function drawInventoryScreen(display, player, turn, items) {
     const palette = getPaletteForTurn(turn);
@@ -4764,6 +4803,7 @@ void main() {
     let game;
     let lookCursor;
     let gameOver = false;
+    let helpOpen = false;
     const renderGame = () => {
       if (!game) {
         return;
@@ -4790,6 +4830,22 @@ void main() {
         return;
       }
       if (!game) {
+        return;
+      }
+      if (helpOpen) {
+        event.preventDefault();
+        if (event.key === "Escape") {
+          helpOpen = false;
+          renderGame();
+        }
+        return;
+      }
+      if (event.key.toLowerCase() === "h") {
+        event.preventDefault();
+        helpOpen = true;
+        inventoryOpen = false;
+        lookCursor = void 0;
+        renderer.showHelpScreen(game.turn);
         return;
       }
       if (event.key === "Escape") {
@@ -4886,6 +4942,7 @@ void main() {
           log.add("Welcome to Vampire Amnesia", game.turn, "welcome");
           lookCursor = void 0;
           inventoryOpen = false;
+          helpOpen = false;
           gameOver = false;
           renderGame();
         });

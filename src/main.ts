@@ -45,6 +45,7 @@ function start(target: HTMLElement | string): void {
   let game: GameState | undefined;
   let lookCursor: { x: number; y: number } | undefined;
   let gameOver = false;
+  let helpOpen = false;
 
   const renderGame = (): void => {
     if (!game) {
@@ -75,6 +76,24 @@ function start(target: HTMLElement | string): void {
     }
 
     if (!game) {
+      return;
+    }
+
+    if (helpOpen) {
+      event.preventDefault();
+      if (event.key === "Escape") {
+        helpOpen = false;
+        renderGame();
+      }
+      return;
+    }
+
+    if (event.key.toLowerCase() === "h") {
+      event.preventDefault();
+      helpOpen = true;
+      inventoryOpen = false;
+      lookCursor = undefined;
+      renderer.showHelpScreen(game.turn);
       return;
     }
 
@@ -179,6 +198,7 @@ function start(target: HTMLElement | string): void {
         log.add("Welcome to Vampire Amnesia", game.turn, "welcome");
         lookCursor = undefined;
         inventoryOpen = false;
+        helpOpen = false;
         gameOver = false;
         renderGame();
       });
