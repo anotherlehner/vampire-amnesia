@@ -1,4 +1,5 @@
-import { handleKeyDown } from "./input";
+import { handleKeyDown, installGameEventHandlers } from "./input";
+import { GameEventBus } from "./gameEvents";
 import { MessageLog } from "./messageLog";
 import type { GameSession, VampireAmnesia } from "./model";
 import { createRenderer } from "./renderer";
@@ -14,11 +15,13 @@ function start(target: HTMLElement | string): void {
   const session: GameSession = {
     renderer,
     log: new MessageLog(),
+    eventBus: new GameEventBus(),
     gameOver: false,
     helpOpen: false,
     gameStarted: false,
     inventoryOpen: false,
   };
+  installGameEventHandlers(session);
   renderer.showWelcomeScreen();
   renderer.canvas.addEventListener("keydown", (event: KeyboardEvent) =>
     handleKeyDown(session, event),

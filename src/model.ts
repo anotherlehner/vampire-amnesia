@@ -1,4 +1,5 @@
 import type { CreatureAIType } from "./creatureAi";
+import type { GameEventBus } from "./gameEvents";
 import type { MessageLog } from "./messageLog";
 import type { GameRenderer } from "./renderer";
 import {
@@ -105,10 +106,93 @@ export interface PlayerTurnResult {
   combatDamage?: CombatDamage;
 }
 
+export interface GamePosition {
+  readonly x: number;
+  readonly y: number;
+}
+
 export interface CreatureTurnResult {
   player: Player;
   creatures: Creature[];
   attacks: Array<{ creatureName: string; damage: number }>;
+  actions: Array<
+    | {
+        type: "move";
+        creatureName: string;
+        from: GamePosition;
+        to: GamePosition;
+      }
+    | { type: "attack"; creatureName: string; damage: number }
+  >;
+}
+
+export type GameEvent =
+  | Readonly<{
+      type: "map-changed";
+      fromMapId: string;
+      toMapId: string;
+      turn: number;
+    }>
+  | Readonly<{
+      type: "player-moved";
+      from: GamePosition;
+      to: GamePosition;
+      turn: number;
+    }>
+  | Readonly<{
+      type: "creature-moved";
+      creatureName: string;
+      from: GamePosition;
+      to: GamePosition;
+      turn: number;
+    }>
+  | Readonly<{
+      type: "item-picked-up";
+      itemName: string;
+      turn: number;
+    }>
+  | Readonly<{
+      type: "player-attacked-creature";
+      creatureName: string;
+      damageToCreature: number;
+      damageToPlayer: number;
+      turn: number;
+    }>
+  | Readonly<{
+      type: "creature-died";
+      creatureName: string;
+      turn: number;
+    }>
+  | Readonly<{
+      type: "creature-attacked-player";
+      creatureName: string;
+      damage: number;
+      turn: number;
+    }>
+  | Readonly<{
+      type: "item-used";
+      itemName: string;
+      healthRestored: number;
+      turn: number;
+    }>
+  | Readonly<{
+      type: "turn-advanced";
+      turn: number;
+    }>
+  | Readonly<{
+      type: "player-died";
+      turn: number;
+    }>;
+
+export interface GameTransition {
+  game: GameState;
+  events: readonly GameEvent[];
+}
+
+export interface InventoryUseResult {
+  player: Player;
+  inventory: BaseItem[];
+  events: readonly GameEvent[];
 }
 
 export interface GameState {
@@ -147,6 +231,7 @@ export interface LookCursorPosition {
 export interface GameSession {
   renderer: GameRenderer;
   log: MessageLog;
+  eventBus: GameEventBus;
   game?: GameState;
   lookCursor?: LookCursorPosition;
   gameOver: boolean;

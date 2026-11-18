@@ -12,7 +12,10 @@ import {
 } from "../src/constants";
 import { createMushroom } from "../src/factory";
 import type { GameMap, GameMapState, GameState } from "../src/model";
-import { MessageLog as TurnLog } from "../src/messageLog";
+
+function advanceGame(game: GameState, action: Parameters<typeof advancePlayerTurn>[1]) {
+  return advancePlayerTurn(game, action).game;
+}
 
 function createGameState(): GameState {
   const width = 12;
@@ -66,11 +69,84 @@ function createGameState(): GameState {
 }
 
 describe("turn advancement", () => {
+  it("emits movement and pickup events before the turn-completed event", () => {
+    const game = createGameState();
+    const mushroom = createMushroom(5, 4);
+    game.maps.forest.groundItems.push(mushroom);
+
+    const transition = advancePlayerTurn(game, "right");
+
+    expect(transition.events).toContainEqual({
+      type: "player-moved",
+      from: { x: 4, y: 4 },
+      to: { x: 5, y: 4 },
+      turn: 2,
+    });
+    expect(transition.events).toContainEqual({
+      type: "item-picked-up",
+      itemName: "mushroom",
+      turn: 2,
+    });
+    expect(transition.events[transition.events.length - 1]).toEqual({
+      type: "turn-advanced",
+      turn: 2,
+    });
+    expect(transition.game.inventory).toContain(mushroom);
+  });
+
+  it("emits no movement event for a blocked action", () => {
+    const game = createGameState();
+    game.maps.forest.map.cells[3][4] = WALL;
+
+    const transition = advancePlayerTurn(game, "left");
+
+    expect(transition.events).not.toContainEqual(
+      expect.objectContaining({ type: "player-moved" }),
+    );
+    expect(transition.events[transition.events.length - 1]).toEqual({
+      type: "turn-advanced",
+      turn: 2,
+    });
+  });
+
+  it("emits a map-change event when entering a cave", () => {
+    const game = createGameState();
+    game.maps.forest.player = { ...game.maps.forest.player, x: 8, y: 8 };
+
+    const transition = advancePlayerTurn(game, "enter");
+
+    expect(transition.events[0]).toMatchObject({
+      type: "map-changed",
+      fromMapId: "forest",
+      toMapId: "cave:cave-test:0",
+    });
+  });
+
+  it("emits a player-death event after the lethal creature attack", () => {
+    const game = createGameState();
+    game.maps.forest.player.health = 1;
+    game.maps.forest.creatures = [
+      {
+        ...game.maps.forest.creatures[0],
+        x: 5,
+        ai: { ...game.maps.forest.creatures[0].ai, provoked: true },
+      },
+    ];
+
+    const transition = advancePlayerTurn(game, null);
+
+    expect(transition.game.maps.forest.player.health).toBe(0);
+    expect(transition.events.slice(-2)).toEqual([
+      { type: "turn-advanced", turn: 2 },
+      { type: "player-died", turn: 2 },
+    ]);
+  });
+
   it("advances the turn and creature AI when movement is blocked", () => {
     const game = createGameState();
     game.maps.forest.map.cells[3][4] = WALL;
 
-    const next = advancePlayerTurn(game, "left", new TurnLog());
+    const next = advanceGame(game, "left");
 
     expect(next.turn).toBe(2);
     expect(next.maps.forest.player).toMatchObject({ x: 4, y: 4 });
@@ -79,7 +155,7 @@ describe("turn advancement", () => {
 
   it("advances a wait action without moving the player", () => {
     const game = createGameState();
-    const next = advancePlayerTurn(game, null, new TurnLog());
+    const next = advanceGame(game, null);
 
     expect(next.turn).toBe(2);
     expect(next.maps.forest.player).toMatchObject({ x: 4, y: 4 });
@@ -98,7 +174,7 @@ describe("turn advancement", () => {
     const game = createGameState();
     game.maps.forest.player = { ...game.maps.forest.player, x: 8, y: 8 };
 
-    const entered = advancePlayerTurn(game, "enter", new TurnLog());
+    const entered = advanceGame(game, "enter");
     const caveId = "cave:cave-test:0";
     const cave = entered.maps[caveId];
     const caveMap = cave.map;
@@ -109,13 +185,13 @@ describe("turn advancement", () => {
     expect(entered.mapStack).toEqual(["forest", caveId]);
     expect(cave.map.cells[cave.player.x][cave.player.y]).toBe(STAIRS_UP);
 
-    const returned = advancePlayerTurn(entered, "ascend", new TurnLog());
+    const returned = advanceGame(entered, "ascend");
     expect(returned.currentMapId).toBe("forest");
     expect(returned.mapStack).toEqual(["forest"]);
     expect(returned.maps.forest.player).toMatchObject({ x: 8, y: 8 });
     expect(returned.maps[caveId].map).toBe(caveMap);
 
-    const revisited = advancePlayerTurn(returned, "enter", new TurnLog());
+    const revisited = advanceGame(returned, "enter");
     expect(revisited.currentMapId).toBe(caveId);
     expect(revisited.maps[caveId].map).toBe(caveMap);
     expect(revisited.maps[caveId].player).toEqual(cavePlayer);
@@ -130,14 +206,14 @@ describe("turn advancement", () => {
   it("descends to a new level and returns to the parent stair", () => {
     const game = createGameState();
     game.maps.forest.player = { ...game.maps.forest.player, x: 8, y: 8 };
-    const entered = advancePlayerTurn(game, "enter", new TurnLog());
+    const entered = advanceGame(game, "enter");
     const caveId = entered.currentMapId;
     const cave = entered.maps[caveId];
     const downstairs = { x: cave.player.x + 1, y: cave.player.y };
     cave.map.cells[downstairs.x][downstairs.y] = STAIRS_DOWN;
 
-    const atStairs = advancePlayerTurn(entered, "right", new TurnLog());
-    const descended = advancePlayerTurn(atStairs, "enter", new TurnLog());
+    const atStairs = advanceGame(entered, "right");
+    const descended = advanceGame(atStairs, "enter");
     const deeperId = "cave:cave-test:1";
     const deeperMap = descended.maps[deeperId].map;
     expect(descended.currentMapId).toBe(deeperId);
@@ -148,14 +224,14 @@ describe("turn advancement", () => {
       ][descended.maps[deeperId].player.y],
     ).toBe(STAIRS_UP);
 
-    const returned = advancePlayerTurn(descended, "ascend", new TurnLog());
+    const returned = advanceGame(descended, "ascend");
     expect(returned.currentMapId).toBe(caveId);
     expect(returned.maps[caveId].player).toMatchObject(downstairs);
     expect(returned.mapStack).toEqual(["forest", caveId]);
 
-    const atUpStairs = advancePlayerTurn(returned, "left", new TurnLog());
-    const atDownStairs = advancePlayerTurn(atUpStairs, "right", new TurnLog());
-    const revisited = advancePlayerTurn(atDownStairs, "enter", new TurnLog());
+    const atUpStairs = advanceGame(returned, "left");
+    const atDownStairs = advanceGame(atUpStairs, "right");
+    const revisited = advanceGame(atDownStairs, "enter");
     expect(revisited.currentMapId).toBe(deeperId);
     expect(revisited.maps[deeperId].map).toBe(deeperMap);
   });
@@ -166,17 +242,24 @@ describe("turn advancement", () => {
     game.maps.forest.groundItems.push(mushroom);
     game.maps.forest.player.health = 20;
 
-    const next = advancePlayerTurn(game, null, new TurnLog());
+    const next = advanceGame(game, null);
 
     expect(next.inventory).toEqual([mushroom]);
     expect(next.maps.forest.groundItems).toEqual([]);
     expect(next.maps.forest.player.health).toBe(20);
+    expect(
+      advancePlayerTurn(game, null).events,
+    ).toContainEqual({
+      type: "item-picked-up",
+      itemName: "mushroom",
+      turn: 2,
+    });
   });
 
   it("ignores cave travel keys when the player is not on a transition cell", () => {
     const game = createGameState();
 
-    expect(advancePlayerTurn(game, "enter", new TurnLog())).toBe(game);
-    expect(advancePlayerTurn(game, "ascend", new TurnLog())).toBe(game);
+    expect(advancePlayerTurn(game, "enter")).toEqual({ game, events: [] });
+    expect(advancePlayerTurn(game, "ascend")).toEqual({ game, events: [] });
   });
 });

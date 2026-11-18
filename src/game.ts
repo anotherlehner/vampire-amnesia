@@ -29,8 +29,11 @@ import type {
   Direction,
   GameMap,
   GameMapState,
+  GameEvent,
   GameState,
+  GameTransition,
   InventoryEntry,
+  InventoryUseResult,
   MapCell,
   Player,
   PlayerTurnResult,
@@ -41,7 +44,6 @@ import {
   createCaveLevel,
   createCellularMap,
 } from "./map";
-import { MessageLog } from "./messageLog";
 
 export function takeCreatureTurns(
   map: GameMap,
@@ -53,6 +55,7 @@ export function takeCreatureTurns(
   let updatedPlayer = player;
   let updatedCreatures = [...creatures];
   const attacks: CreatureTurnResult["attacks"] = [];
+  const actions: CreatureTurnResult["actions"] = [];
 
   for (const originalCreature of creatures) {
     if (originalCreature.ai === skipCreatureAI || updatedPlayer.health <= 0) {
@@ -101,8 +104,15 @@ export function takeCreatureTurns(
           health: updatedPlayer.health - damage,
         };
         attacks.push({ creatureName: creature.name, damage });
+        actions.push({ type: "attack", creatureName: creature.name, damage });
       }
     } else if (intent.type === "move") {
+      actions.push({
+        type: "move",
+        creatureName: creature.name,
+        from: { x: creature.x, y: creature.y },
+        to: { x: intent.x, y: intent.y },
+      });
       updatedCreatures = updatedCreatures.map((candidate) =>
         candidate.ai === creature.ai
           ? { ...candidate, x: intent.x, y: intent.y }
@@ -115,6 +125,7 @@ export function takeCreatureTurns(
     player: updatedPlayer,
     creatures: updatedCreatures,
     attacks,
+    actions,
   };
 }
 
@@ -199,7 +210,8 @@ export function useInventoryItem(
   player: Player,
   inventory: BaseItem[],
   key: string,
-): BaseItem | null {
+  turn: number,
+): InventoryUseResult | null {
   const entry = getInventoryEntries(inventory).find(
     (candidate) => candidate.key === key.toLowerCase(),
   );
@@ -207,9 +219,23 @@ export function useInventoryItem(
     return null;
   }
 
-  player.health = Math.min(player.health + 10, player.maxHealth);
-  inventory.splice(inventory.indexOf(entry.item), 1);
-  return entry.item;
+  const itemIndex = inventory.indexOf(entry.item);
+  const updatedPlayer = {
+    ...player,
+    health: Math.min(player.health + 10, player.maxHealth),
+  };
+  return {
+    player: updatedPlayer,
+    inventory: inventory.filter((_, index) => index !== itemIndex),
+    events: [
+      {
+        type: "item-used",
+        itemName: entry.item.name,
+        healthRestored: updatedPlayer.health - player.health,
+        turn,
+      },
+    ],
+  };
 }
 
 export function getViewportOffset(
@@ -327,8 +353,7 @@ export function createGameState(): GameState {
 export function advancePlayerTurn(
   game: GameState,
   action: TurnAction | null,
-  log: MessageLog,
-): GameState {
+): GameTransition {
   let turnState = game;
   if (action === "enter") {
     const current = game.maps[game.currentMapId];
@@ -337,13 +362,13 @@ export function advancePlayerTurn(
         ? descendCave(game)
         : enterCave(game);
     if (!entered) {
-      return game;
+      return { game, events: [] };
     }
     turnState = entered;
   } else if (action === "ascend") {
     const ascended = ascendMap(game);
     if (!ascended) {
-      return game;
+      return { game, events: [] };
     }
     turnState = ascended;
   }
@@ -369,35 +394,7 @@ export function advancePlayerTurn(
     result.attackedCreatureAI,
   );
 
-  log.advanceToTurn(turn);
-  for (const item of pickup.pickedUp) {
-    log.add(`Picked up ${item.name}`, turn);
-  }
-  if (result.combatDamage) {
-    const {
-      creatureName,
-      damageToCreature,
-      damageToPlayer,
-      creatureDied,
-    } = result.combatDamage;
-    log.add(
-      `You take ${damageToPlayer} damage, ${creatureName} takes ${damageToCreature} damage`,
-      turn,
-      "combat",
-    );
-    if (creatureDied) {
-      log.add(`The ${creatureName} dies`, turn, "combat");
-    }
-  }
-  for (const attack of creatureTurn.attacks) {
-    log.add(
-      `The ${attack.creatureName} attacks you for ${attack.damage} damage`,
-      turn,
-      "combat",
-    );
-  }
-
-  return {
+  const nextGame: GameState = {
     ...turnState,
     maps: {
       ...turnState.maps,
@@ -411,6 +408,73 @@ export function advancePlayerTurn(
     inventory: [...turnState.inventory, ...pickup.pickedUp],
     turn,
   };
+  const events: GameEvent[] = [];
+
+  if (game.currentMapId !== nextGame.currentMapId) {
+    events.push({
+      type: "map-changed",
+      fromMapId: game.currentMapId,
+      toMapId: nextGame.currentMapId,
+      turn,
+    });
+  }
+  if (
+    result.player.x !== location.player.x ||
+    result.player.y !== location.player.y
+  ) {
+    events.push({
+      type: "player-moved",
+      from: { x: location.player.x, y: location.player.y },
+      to: { x: result.player.x, y: result.player.y },
+      turn,
+    });
+  }
+  for (const item of pickup.pickedUp) {
+    events.push({ type: "item-picked-up", itemName: item.name, turn });
+  }
+  if (result.combatDamage) {
+    const {
+      creatureName,
+      damageToCreature,
+      damageToPlayer,
+      creatureDied,
+    } = result.combatDamage;
+    events.push({
+      type: "player-attacked-creature",
+      creatureName,
+      damageToCreature,
+      damageToPlayer,
+      turn,
+    });
+    if (creatureDied) {
+      events.push({ type: "creature-died", creatureName, turn });
+    }
+  }
+  for (const action of creatureTurn.actions) {
+    if (action.type === "move") {
+      events.push({
+        type: "creature-moved",
+        creatureName: action.creatureName,
+        from: action.from,
+        to: action.to,
+        turn,
+      });
+    } else {
+      events.push({
+        type: "creature-attacked-player",
+        creatureName: action.creatureName,
+        damage: action.damage,
+        turn,
+      });
+    }
+  }
+
+  events.push({ type: "turn-advanced", turn });
+  if (location.player.health > 0 && creatureTurn.player.health === 0) {
+    events.push({ type: "player-died", turn });
+  }
+
+  return { game: nextGame, events };
 }
 
 export function getDirection(key: string): Direction | null {

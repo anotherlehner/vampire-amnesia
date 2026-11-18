@@ -131,10 +131,8 @@
       context.player.y
     );
     if (distanceToPlayer <= GARGOYLE_ALERT_RADIUS) {
-      console.log("Gargoyle is moving toward player");
       return moveTowardPlayer(context, "flying");
     }
-    console.log("Gargoyle is moving randomly");
     return chooseRandomMove(context, "flying");
   }
   function moveTowardPlayer(context, movement, homeRadius) {
@@ -4102,6 +4100,7 @@ void main() {
     let updatedPlayer = player;
     let updatedCreatures = [...creatures];
     const attacks = [];
+    const actions = [];
     for (const originalCreature of creatures) {
       if (originalCreature.ai === skipCreatureAI || updatedPlayer.health <= 0) {
         continue;
@@ -4144,8 +4143,15 @@ void main() {
             health: updatedPlayer.health - damage
           };
           attacks.push({ creatureName: creature.name, damage });
+          actions.push({ type: "attack", creatureName: creature.name, damage });
         }
       } else if (intent.type === "move") {
+        actions.push({
+          type: "move",
+          creatureName: creature.name,
+          from: { x: creature.x, y: creature.y },
+          to: { x: intent.x, y: intent.y }
+        });
         updatedCreatures = updatedCreatures.map(
           (candidate) => candidate.ai === creature.ai ? { ...candidate, x: intent.x, y: intent.y } : candidate
         );
@@ -4154,7 +4160,8 @@ void main() {
     return {
       player: updatedPlayer,
       creatures: updatedCreatures,
-      attacks
+      attacks,
+      actions
     };
   }
   function canCreatureMoveTo(map, player, creatures, creature, x, y, movement) {
@@ -4204,16 +4211,30 @@ void main() {
       item: group.item
     }));
   }
-  function useInventoryItem(player, inventory, key) {
+  function useInventoryItem(player, inventory, key, turn) {
     const entry = getInventoryEntries(inventory).find(
       (candidate) => candidate.key === key.toLowerCase()
     );
     if (!entry || !("type" in entry.item) || entry.item.type !== "health-potion") {
       return null;
     }
-    player.health = Math.min(player.health + 10, player.maxHealth);
-    inventory.splice(inventory.indexOf(entry.item), 1);
-    return entry.item;
+    const itemIndex = inventory.indexOf(entry.item);
+    const updatedPlayer = {
+      ...player,
+      health: Math.min(player.health + 10, player.maxHealth)
+    };
+    return {
+      player: updatedPlayer,
+      inventory: inventory.filter((_, index) => index !== itemIndex),
+      events: [
+        {
+          type: "item-used",
+          itemName: entry.item.name,
+          healthRestored: updatedPlayer.health - player.health,
+          turn
+        }
+      ]
+    };
   }
   function getViewportOffset(map, player) {
     return {
@@ -4296,19 +4317,19 @@ void main() {
       turn: 1
     };
   }
-  function advancePlayerTurn(game, action, log) {
+  function advancePlayerTurn(game, action) {
     let turnState = game;
     if (action === "enter") {
       const current = game.maps[game.currentMapId];
       const entered = current.map.environment === "cave" ? descendCave(game) : enterCave(game);
       if (!entered) {
-        return game;
+        return { game, events: [] };
       }
       turnState = entered;
     } else if (action === "ascend") {
       const ascended = ascendMap(game);
       if (!ascended) {
-        return game;
+        return { game, events: [] };
       }
       turnState = ascended;
     }
@@ -4324,34 +4345,7 @@ void main() {
       Math.random,
       result.attackedCreatureAI
     );
-    log.advanceToTurn(turn);
-    for (const item of pickup.pickedUp) {
-      log.add(`Picked up ${item.name}`, turn);
-    }
-    if (result.combatDamage) {
-      const {
-        creatureName,
-        damageToCreature,
-        damageToPlayer,
-        creatureDied
-      } = result.combatDamage;
-      log.add(
-        `You take ${damageToPlayer} damage, ${creatureName} takes ${damageToCreature} damage`,
-        turn,
-        "combat"
-      );
-      if (creatureDied) {
-        log.add(`The ${creatureName} dies`, turn, "combat");
-      }
-    }
-    for (const attack of creatureTurn.attacks) {
-      log.add(
-        `The ${attack.creatureName} attacks you for ${attack.damage} damage`,
-        turn,
-        "combat"
-      );
-    }
-    return {
+    const nextGame = {
       ...turnState,
       maps: {
         ...turnState.maps,
@@ -4365,6 +4359,67 @@ void main() {
       inventory: [...turnState.inventory, ...pickup.pickedUp],
       turn
     };
+    const events = [];
+    if (game.currentMapId !== nextGame.currentMapId) {
+      events.push({
+        type: "map-changed",
+        fromMapId: game.currentMapId,
+        toMapId: nextGame.currentMapId,
+        turn
+      });
+    }
+    if (result.player.x !== location.player.x || result.player.y !== location.player.y) {
+      events.push({
+        type: "player-moved",
+        from: { x: location.player.x, y: location.player.y },
+        to: { x: result.player.x, y: result.player.y },
+        turn
+      });
+    }
+    for (const item of pickup.pickedUp) {
+      events.push({ type: "item-picked-up", itemName: item.name, turn });
+    }
+    if (result.combatDamage) {
+      const {
+        creatureName,
+        damageToCreature,
+        damageToPlayer,
+        creatureDied
+      } = result.combatDamage;
+      events.push({
+        type: "player-attacked-creature",
+        creatureName,
+        damageToCreature,
+        damageToPlayer,
+        turn
+      });
+      if (creatureDied) {
+        events.push({ type: "creature-died", creatureName, turn });
+      }
+    }
+    for (const action2 of creatureTurn.actions) {
+      if (action2.type === "move") {
+        events.push({
+          type: "creature-moved",
+          creatureName: action2.creatureName,
+          from: action2.from,
+          to: action2.to,
+          turn
+        });
+      } else {
+        events.push({
+          type: "creature-attacked-player",
+          creatureName: action2.creatureName,
+          damage: action2.damage,
+          turn
+        });
+      }
+    }
+    events.push({ type: "turn-advanced", turn });
+    if (location.player.health > 0 && creatureTurn.player.health === 0) {
+      events.push({ type: "player-died", turn });
+    }
+    return { game: nextGame, events };
   }
   function getDirection(key) {
     switch (key) {
@@ -4509,7 +4564,6 @@ void main() {
       this.messages = [];
     }
     add(text, turn, kind) {
-      console.log(`GAME_LOG: ${(/* @__PURE__ */ new Date()).toISOString()} [TICK ${turn}] ${text}`);
       this.messages.push({ text, turn, ...kind ? { kind } : {} });
     }
     advanceToTurn(currentTurn) {
@@ -4522,6 +4576,48 @@ void main() {
       return this.messages.slice(-limit).reverse();
     }
   };
+  function logGameEvent(log, event) {
+    switch (event.type) {
+      case "turn-advanced":
+        log.advanceToTurn(event.turn);
+        break;
+      case "item-picked-up":
+        log.add(`Picked up ${event.itemName}`, event.turn);
+        break;
+      case "player-attacked-creature":
+        log.add(
+          `You take ${event.damageToPlayer} damage, ${event.creatureName} takes ${event.damageToCreature} damage`,
+          event.turn,
+          "combat"
+        );
+        break;
+      case "creature-died":
+        log.add(`The ${event.creatureName} dies`, event.turn, "combat");
+        break;
+      case "creature-attacked-player":
+        log.add(
+          `The ${event.creatureName} attacks you for ${event.damage} damage`,
+          event.turn,
+          "combat"
+        );
+        break;
+      case "item-used":
+        log.add(
+          `You use a ${event.itemName} and recover ${event.healthRestored} HP`,
+          event.turn
+        );
+        break;
+      case "map-changed":
+      case "player-moved":
+      case "creature-moved":
+      case "player-died":
+        break;
+      default: {
+        const unhandledEvent = event;
+        throw new Error(`Unhandled game event: ${unhandledEvent}`);
+      }
+    }
+  }
   function getLogMessageColor(message, currentTurn, palette, characterIndex) {
     if (message.kind === "welcome") {
       return palette.welcome;
@@ -5284,6 +5380,19 @@ void main() {
   }
 
   // src/input.ts
+  function installGameEventHandlers(session) {
+    session.eventBus.subscribe((event) => logGameEvent(session.log, event));
+    session.eventBus.subscribe((event) => {
+      if (event.type === "turn-advanced" || event.type === "item-used") {
+        renderGame(session);
+      }
+    });
+    session.eventBus.subscribe((event) => {
+      if (event.type === "player-died") {
+        showDeathScreen(session);
+      }
+    });
+  }
   function handleKeyDown(session, event) {
     if (!session.gameStarted) {
       event.preventDefault();
@@ -5394,20 +5503,28 @@ void main() {
     if (key.length !== 1 || !/^[a-z]$/.test(key)) {
       return;
     }
-    const player = session.game.maps[session.game.currentMapId].player;
-    const healthBeforeUse = player.health;
-    const usedItem = useInventoryItem(player, session.game.inventory, key);
-    if (!usedItem) {
+    const game = session.game;
+    const location = game.maps[game.currentMapId];
+    const result = useInventoryItem(
+      location.player,
+      game.inventory,
+      key,
+      game.turn
+    );
+    if (!result) {
       return;
     }
     event.preventDefault();
-    const healthRestored = player.health - healthBeforeUse;
-    session.log.add(
-      `You use a ${usedItem.name} and recover ${healthRestored} HP`,
-      session.game.turn
-    );
+    session.game = {
+      ...game,
+      maps: {
+        ...game.maps,
+        [location.id]: { ...location, player: result.player }
+      },
+      inventory: result.inventory
+    };
     session.inventoryOpen = false;
-    renderGame(session);
+    session.eventBus.dispatch(result.events);
   }
   function handleTurnInput(session, event) {
     if (!session.game) {
@@ -5418,11 +5535,9 @@ void main() {
       return;
     }
     event.preventDefault();
-    session.game = advancePlayerTurn(session.game, action, session.log);
-    renderGame(session);
-    if (session.game.maps[session.game.currentMapId].player.health === 0) {
-      showDeathScreen(session);
-    }
+    const transition = advancePlayerTurn(session.game, action);
+    session.game = transition.game;
+    session.eventBus.dispatch(transition.events);
   }
   function showDeathScreen(session) {
     if (!session.game) {
@@ -5471,17 +5586,39 @@ void main() {
     });
   }
 
+  // src/gameEvents.ts
+  var GameEventBus = class {
+    constructor() {
+      this.listeners = /* @__PURE__ */ new Set();
+    }
+    subscribe(listener) {
+      this.listeners.add(listener);
+      return () => {
+        this.listeners.delete(listener);
+      };
+    }
+    dispatch(events) {
+      for (const event of events) {
+        for (const listener of this.listeners) {
+          listener(event);
+        }
+      }
+    }
+  };
+
   // src/main.ts
   function start(target) {
     const renderer = createRenderer(target);
     const session = {
       renderer,
       log: new MessageLog(),
+      eventBus: new GameEventBus(),
       gameOver: false,
       helpOpen: false,
       gameStarted: false,
       inventoryOpen: false
     };
+    installGameEventHandlers(session);
     renderer.showWelcomeScreen();
     renderer.canvas.addEventListener(
       "keydown",

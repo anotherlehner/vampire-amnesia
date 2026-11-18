@@ -1,23 +1,16 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   MessageLog,
   MESSAGE_EXPIRATION_TURNS,
   getLogMessageColor,
+  logGameEvent,
 } from "../src/messageLog";
 import { DAY_PALETTE } from "../src/palette";
 
 const LOG_COLORS = DAY_PALETTE.messages;
 
-afterEach(() => {
-  vi.restoreAllMocks();
-});
-
 describe("MessageLog", () => {
-  it("echoes messages to the console and returns recent messages newest first", () => {
-    const consoleLog = vi.spyOn(console, "log").mockImplementation(() => {});
-    vi.spyOn(Date.prototype, "toISOString").mockReturnValue(
-      "2026-11-09T14:00:00.000Z",
-    );
+  it("stores messages and returns recent messages newest first", () => {
     const log = new MessageLog();
     log.add("first", 1);
     log.add("second", 2);
@@ -26,9 +19,35 @@ describe("MessageLog", () => {
       "second",
       "first",
     ]);
-    expect(consoleLog.mock.calls).toEqual([
-      ["GAME_LOG: 2026-11-09T14:00:00.000Z [TICK 1] first"],
-      ["GAME_LOG: 2026-11-09T14:00:00.000Z [TICK 2] second"],
+  });
+
+  it("translates domain events into user-facing messages and expires old entries", () => {
+    const log = new MessageLog();
+    logGameEvent(log, {
+      type: "item-picked-up",
+      itemName: "health potion",
+      turn: 1,
+    });
+    logGameEvent(log, {
+      type: "player-attacked-creature",
+      creatureName: "Monkey",
+      damageToCreature: 5,
+      damageToPlayer: 4,
+      turn: 2,
+    });
+    logGameEvent(log, {
+      type: "creature-died",
+      creatureName: "Monkey",
+      turn: 2,
+    });
+    const messages = log.getVisibleMessages(2, 4);
+    logGameEvent(log, { type: "turn-advanced", turn: 12 });
+
+    expect(log.getVisibleMessages(12, 4)).toEqual([]);
+    expect(messages.map(({ text, kind }) => [text, kind])).toEqual([
+      ["The Monkey dies", "combat"],
+      ["You take 4 damage, Monkey takes 5 damage", "combat"],
+      ["Picked up health potion", undefined],
     ]);
   });
 

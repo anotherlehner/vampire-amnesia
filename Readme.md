@@ -57,6 +57,13 @@ At 0 HP, a bordered death window pauses the game; press `r` to restart.
 The welcome screen starts a new cellular map when any key is pressed; maps
 randomly scatter ten each of Monkeys, Apes, Gargoyles, and Tortoises.
 
+## Game events
+
+Game actions produce a new state and an ordered list of typed domain events.
+The application dispatches those events to consumers such as the message log
+and death-screen handler; rendering remains based on the committed game state.
+This keeps game rules testable without browser UI side effects.
+
 ## Tests
 
 Run the unit tests with:

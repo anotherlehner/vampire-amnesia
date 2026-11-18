@@ -116,10 +116,8 @@ function chooseGargoyleIntent(context: CreatureAIContext): CreatureIntent {
     context.player.y,
   );
   if (distanceToPlayer <= GARGOYLE_ALERT_RADIUS) {
-    console.log("Gargoyle is moving toward player");
     return moveTowardPlayer(context, "flying");
   }
-  console.log("Gargoyle is moving randomly");
   return chooseRandomMove(context, "flying");
 }
 

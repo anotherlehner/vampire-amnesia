@@ -1,4 +1,5 @@
 import type { GamePalette } from "./palette";
+import type { GameEvent } from "./model";
 
 export interface LogMessage {
   text: string;
@@ -19,7 +20,6 @@ export class MessageLog {
   private messages: LogMessage[] = [];
 
   add(text: string, turn: number, kind?: LogMessageKind): void {
-    console.log(`GAME_LOG: ${new Date().toISOString()} [TICK ${turn}] ${text}`);
     this.messages.push({ text, turn, ...(kind ? { kind } : {}) });
   }
 
@@ -32,6 +32,49 @@ export class MessageLog {
   getVisibleMessages(currentTurn: number, limit: number): LogMessage[] {
     this.advanceToTurn(currentTurn);
     return this.messages.slice(-limit).reverse();
+  }
+}
+
+export function logGameEvent(log: MessageLog, event: GameEvent): void {
+  switch (event.type) {
+    case "turn-advanced":
+      log.advanceToTurn(event.turn);
+      break;
+    case "item-picked-up":
+      log.add(`Picked up ${event.itemName}`, event.turn);
+      break;
+    case "player-attacked-creature":
+      log.add(
+        `You take ${event.damageToPlayer} damage, ${event.creatureName} takes ${event.damageToCreature} damage`,
+        event.turn,
+        "combat",
+      );
+      break;
+    case "creature-died":
+      log.add(`The ${event.creatureName} dies`, event.turn, "combat");
+      break;
+    case "creature-attacked-player":
+      log.add(
+        `The ${event.creatureName} attacks you for ${event.damage} damage`,
+        event.turn,
+        "combat",
+      );
+      break;
+    case "item-used":
+      log.add(
+        `You use a ${event.itemName} and recover ${event.healthRestored} HP`,
+        event.turn,
+      );
+      break;
+    case "map-changed":
+    case "player-moved":
+    case "creature-moved":
+    case "player-died":
+      break;
+    default: {
+      const unhandledEvent: never = event;
+      throw new Error(`Unhandled game event: ${unhandledEvent}`);
+    }
   }
 }
 

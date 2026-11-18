@@ -97,10 +97,24 @@ describe("items", () => {
       { key: "b", name: "health potion", count: 3 },
       { key: "c", name: "zinc key", count: 1 },
     ]);
-    expect(useInventoryItem(player, inventory, "b")).toBe(potions[0]);
-    expect(player.health).toBe(22);
-    expect(inventory).toHaveLength(4);
-    expect(getInventoryEntries(inventory)[1].count).toBe(2);
+    const result = useInventoryItem(player, inventory, "b", 7);
+
+    expect(result).toMatchObject({
+      player: { health: 22 },
+      inventory: expect.not.arrayContaining([potions[0]]),
+      events: [
+        {
+          type: "item-used",
+          itemName: "health potion",
+          healthRestored: 10,
+          turn: 7,
+        },
+      ],
+    });
+    expect(player.health).toBe(12);
+    expect(inventory).toHaveLength(5);
+    expect(result?.inventory).toHaveLength(4);
+    expect(getInventoryEntries(result?.inventory ?? [])[1].count).toBe(2);
   });
 
   it("does not heal above maximum health or use an invalid key", () => {
@@ -108,10 +122,26 @@ describe("items", () => {
     const potion = createHealthPotion(1, 1);
     const inventory = [potion];
 
-    expect(useInventoryItem(player, inventory, "a")).toBe(potion);
-    expect(player.health).toBe(player.maxHealth);
-    expect(inventory).toEqual([]);
-    expect(useInventoryItem(player, inventory, "a")).toBeNull();
+    const result = useInventoryItem(player, inventory, "a", 3);
+
+    if (!result) {
+      throw new Error("Expected the health potion to be usable");
+    }
+    expect(result).toMatchObject({
+      player: { health: player.maxHealth },
+      inventory: [],
+      events: [
+        {
+          type: "item-used",
+          itemName: "health potion",
+          healthRestored: 0,
+          turn: 3,
+        },
+      ],
+    });
+    expect(player.health).toBe(30);
+    expect(inventory).toEqual([potion]);
+    expect(useInventoryItem(result.player, result.inventory, "a", 4)).toBeNull();
   });
 });
 
