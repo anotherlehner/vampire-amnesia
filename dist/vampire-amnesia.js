@@ -5283,24 +5283,7 @@ void main() {
     }
   }
 
-  // src/main.ts
-  function start(target) {
-    const renderer = createRenderer(target);
-    const session = {
-      renderer,
-      log: new MessageLog(),
-      gameOver: false,
-      helpOpen: false,
-      gameStarted: false,
-      inventoryOpen: false
-    };
-    renderer.showWelcomeScreen();
-    renderer.canvas.addEventListener(
-      "keydown",
-      (event) => handleKeyDown(session, event)
-    );
-    renderer.canvas.focus();
-  }
+  // src/input.ts
   function handleKeyDown(session, event) {
     if (!session.gameStarted) {
       event.preventDefault();
@@ -5486,6 +5469,25 @@ void main() {
       lookCursor: session.lookCursor,
       turn: session.game.turn
     });
+  }
+
+  // src/main.ts
+  function start(target) {
+    const renderer = createRenderer(target);
+    const session = {
+      renderer,
+      log: new MessageLog(),
+      gameOver: false,
+      helpOpen: false,
+      gameStarted: false,
+      inventoryOpen: false
+    };
+    renderer.showWelcomeScreen();
+    renderer.canvas.addEventListener(
+      "keydown",
+      (event) => handleKeyDown(session, event)
+    );
+    renderer.canvas.focus();
   }
   if (typeof window !== "undefined") {
     window.VampireAmnesia = { start };

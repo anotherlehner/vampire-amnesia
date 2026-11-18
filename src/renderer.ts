@@ -14,7 +14,14 @@ import {
   WALL,
 } from "./constants";
 import { getInventoryEntries, getViewportOffset } from "./game";
-import type { BaseItem, Creature, GameMap, MapCell, Player } from "./model";
+import type {
+  BaseItem,
+  Creature,
+  GameMap,
+  LookCursorPosition,
+  MapCell,
+  Player,
+} from "./model";
 import { blocksMovementOrVision } from "./map";
 import { getLogMessageColor, LogMessage } from "./messageLog";
 import { CAVE_PALETTE, DAY_PALETTE, NIGHT_PALETTE } from "./palette";
@@ -63,7 +70,7 @@ export interface GameRenderState {
   creatures: Creature[];
   groundItems?: BaseItem[];
   exploredCells?: Set<number>;
-  lookCursor?: { x: number; y: number };
+  lookCursor?: LookCursorPosition;
   turn: number;
   logMessages: LogMessage[];
 }

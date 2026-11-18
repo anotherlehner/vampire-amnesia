@@ -1,4 +1,6 @@
 import type { CreatureAIType } from "./creatureAi";
+import type { MessageLog } from "./messageLog";
+import type { GameRenderer } from "./renderer";
 import {
   CAVE_ENTRANCE,
   FLOOR,
@@ -132,3 +134,23 @@ export interface GameMapState {
 
 export type Direction = "up" | "down" | "left" | "right";
 export type TurnAction = Direction | "wait" | "enter" | "ascend";
+
+export interface VampireAmnesia {
+  start: (target: HTMLElement | string) => void;
+}
+
+export interface LookCursorPosition {
+  x: number;
+  y: number;
+}
+
+export interface GameSession {
+  renderer: GameRenderer;
+  log: MessageLog;
+  game?: GameState;
+  lookCursor?: LookCursorPosition;
+  gameOver: boolean;
+  helpOpen: boolean;
+  gameStarted: boolean;
+  inventoryOpen: boolean;
+}
