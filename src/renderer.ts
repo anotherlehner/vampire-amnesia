@@ -1,5 +1,6 @@
 import * as ROT from "rot-js";
 import {
+  CAVE_ENTRANCE,
   BaseItem,
   Creature,
   blocksMovementOrVision,
@@ -10,7 +11,10 @@ import {
   LOW_GRASS,
   MapCell,
   Player,
+  ROCK,
   SHRUB,
+  STAIRS_DOWN,
+  STAIRS_UP,
   TREE,
   TALL_GRASS,
   VIEWPORT_HEIGHT,
@@ -18,7 +22,7 @@ import {
   WALL,
 } from "./game";
 import { getLogMessageColor, LogMessage } from "./messageLog";
-import { DAY_PALETTE, NIGHT_PALETTE } from "./palette";
+import { CAVE_PALETTE, DAY_PALETTE, NIGHT_PALETTE } from "./palette";
 import type { ColorPair, GamePalette } from "./palette";
 
 const HEALTH_BAR_WIDTH = 10;
@@ -32,6 +36,7 @@ const SEPARATOR_ROW = PLAY_AREA_TOP + VIEWPORT_HEIGHT;
 const LOG_START_ROW = SEPARATOR_ROW + 1;
 export const LOG_LINE_COUNT = 4;
 export const FIELD_OF_VIEW_RADIUS = 20;
+export const CAVE_FIELD_OF_VIEW_RADIUS = FIELD_OF_VIEW_RADIUS / 2;
 const DISPLAY_HEIGHT = LOG_START_ROW + LOG_LINE_COUNT;
 
 const TILE_GLYPHS: Record<MapCell, string> = {
@@ -41,6 +46,10 @@ const TILE_GLYPHS: Record<MapCell, string> = {
   [TALL_GRASS]: ";",
   [SHRUB]: "*",
   [TREE]: "T",
+  [CAVE_ENTRANCE]: ">",
+  [STAIRS_UP]: "<",
+  [STAIRS_DOWN]: ">",
+  [ROCK]: "o",
 };
 
 export interface GameDisplay {
@@ -58,6 +67,7 @@ export interface GameRenderState {
   player: Player;
   creatures: Creature[];
   groundItems?: BaseItem[];
+  exploredCells?: Set<number>;
   lookCursor?: { x: number; y: number };
   turn: number;
   logMessages: LogMessage[];
@@ -130,11 +140,11 @@ export function createRenderer(target: HTMLElement | string): GameRenderer {
   return {
     canvas,
     render: (state) => {
-      if (state.map !== exploredMap) {
+      if (!state.exploredCells && state.map !== exploredMap) {
         exploredCells.clear();
         exploredMap = state.map;
       }
-      drawGame(display, state, exploredCells);
+      drawGame(display, state, state.exploredCells ?? exploredCells);
     },
     showWindow: (text, responseKeys, turn) =>
       showWindow(display, canvas, text, responseKeys, getPaletteForTurn(turn)),
@@ -279,6 +289,8 @@ export function drawHelpScreen(display: GameDisplay, turn: number): void {
     "Any key: Start the game",
     "Arrow keys: Move and attack",
     ".: Wait a turn",
+    ">: Enter a cave or descend",
+    "<: Return to the forest or ascend",
     "h: Show this help screen",
     "i: Open inventory",
     "l: Look around",
@@ -338,11 +350,22 @@ export function drawGame(
   exploredCells: Set<number> = new Set<number>(),
 ): void {
   const { map, player, lookCursor } = state;
-  const palette = getPaletteForTurn(state.turn);
-  const visibleCells = findVisibleCells(map, player, exploredCells);
+  const uiPalette = getPaletteForTurn(state.turn);
+  const palette: GamePalette =
+    map.environment === "cave"
+      ? { ...uiPalette, ...CAVE_PALETTE }
+      : uiPalette;
+  const visibleCells = findVisibleCells(
+    map,
+    player,
+    exploredCells,
+    map.environment === "cave"
+      ? CAVE_FIELD_OF_VIEW_RADIUS
+      : FIELD_OF_VIEW_RADIUS,
+  );
   const viewport = getViewportOffset(map, player);
 
-  drawStatusBar(display, state, palette);
+  drawStatusBar(display, state, uiPalette);
   drawTerrain(display, map, viewport, visibleCells, exploredCells, palette);
   drawCreatures(display, state.creatures, map, viewport, visibleCells, palette);
   drawGroundItems(
@@ -368,16 +391,17 @@ export function drawGame(
     display,
     SEPARATOR_ROW,
     "=".repeat(VIEWPORT_WIDTH),
-    palette.separator.foreground,
-    palette.separator.background,
+    uiPalette.separator.foreground,
+    uiPalette.separator.background,
   );
-  drawBottomPanel(display, state, palette);
+  drawBottomPanel(display, state, uiPalette);
 }
 
 function findVisibleCells(
   map: GameMap,
   player: Player,
   exploredCells: Set<number>,
+  radius: number,
 ): Set<number> {
   const visibleCells = new Set<number>();
   const fov = new ROT.FOV.PreciseShadowcasting((x, y) => {
@@ -386,7 +410,7 @@ function findVisibleCells(
     }
     return !blocksMovementOrVision(map.cells[x][y]);
   });
-  fov.compute(player.x, player.y, FIELD_OF_VIEW_RADIUS, (x, y) => {
+  fov.compute(player.x, player.y, radius, (x, y) => {
     const index = y * map.width + x;
     visibleCells.add(index);
     exploredCells.add(index);
@@ -765,6 +789,14 @@ function getLandscapeName(cell: MapCell | undefined): string {
       return "shrub";
     case TREE:
       return "tree";
+    case CAVE_ENTRANCE:
+      return "cave entrance";
+    case STAIRS_UP:
+      return "stairs up";
+    case STAIRS_DOWN:
+      return "stairs down";
+    case ROCK:
+      return "rock";
     default:
       return "unknown";
   }

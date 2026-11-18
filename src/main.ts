@@ -1,4 +1,7 @@
 import {
+  CAVE_ENTRANCE,
+  STAIRS_DOWN,
+  STAIRS_UP,
   BaseItem,
   createHealthPotion,
   createPlayer,
@@ -18,20 +21,34 @@ import {
 } from "./game";
 import { createRenderer, LOG_LINE_COUNT } from "./renderer";
 import { MessageLog } from "./messageLog";
-import { createCellularMap } from "./map";
+import { createCaveLevel, createCellularMap } from "./map";
 
 interface VampireAmnesia {
   start: (target: HTMLElement | string) => void;
 }
 
 export interface GameState {
+  currentMapId: string;
+  mapStack: string[];
+  maps: Record<string, GameMapState>;
+  inventory: BaseItem[];
+  turn: number;
+}
+
+export interface GameMapState {
+  id: string;
   map: GameMap;
   player: Player;
   creatures: Creature[];
   groundItems: BaseItem[];
-  inventory: BaseItem[];
-  turn: number;
+  exploredCells: Set<number>;
+  caveEntranceId?: string;
+  depth?: number;
+  parentMapId?: string;
+  returnPosition?: { x: number; y: number };
 }
+
+export type TurnAction = Direction | "wait" | "enter" | "ascend";
 
 declare global {
   interface Window {
@@ -51,10 +68,16 @@ function start(target: HTMLElement | string): void {
     if (!game) {
       return;
     }
+    const location = game.maps[game.currentMapId];
     renderer.render({
-      ...game,
+      map: location.map,
+      player: location.player,
+      creatures: location.creatures,
+      groundItems: location.groundItems,
+      exploredCells: location.exploredCells,
       logMessages: log.getVisibleMessages(game.turn, LOG_LINE_COUNT),
       lookCursor,
+      turn: game.turn,
     });
   };
 
@@ -114,7 +137,8 @@ function start(target: HTMLElement | string): void {
       const direction = getDirection(event.key);
       if (direction) {
         event.preventDefault();
-        const viewport = getViewportOffset(game.map, game.player);
+        const location = game.maps[game.currentMapId];
+        const viewport = getViewportOffset(location.map, location.player);
         const nextPosition = {
           up: { x: lookCursor.x, y: lookCursor.y - 1 },
           down: { x: lookCursor.x, y: lookCursor.y + 1 },
@@ -139,11 +163,12 @@ function start(target: HTMLElement | string): void {
     if (inventoryOpen) {
       const key = event.key.toLowerCase();
       if (key.length === 1 && /^[a-z]$/.test(key)) {
-        const healthBeforeUse = game.player.health;
-        const usedItem = useInventoryItem(game.player, game.inventory, key);
+        const player = game.maps[game.currentMapId].player;
+        const healthBeforeUse = player.health;
+        const usedItem = useInventoryItem(player, game.inventory, key);
         if (usedItem) {
           event.preventDefault();
-          const healthRestored = game.player.health - healthBeforeUse;
+          const healthRestored = player.health - healthBeforeUse;
           log.add(
             `You use a ${usedItem.name} and recover ${healthRestored} HP`,
             game.turn,
@@ -157,7 +182,8 @@ function start(target: HTMLElement | string): void {
 
     if (event.key.toLowerCase() === "l") {
       event.preventDefault();
-      lookCursor = { x: game.player.x, y: game.player.y };
+      const player = game.maps[game.currentMapId].player;
+      lookCursor = { x: player.x, y: player.y };
       renderGame();
       return;
     }
@@ -165,7 +191,11 @@ function start(target: HTMLElement | string): void {
     if (event.key.toLowerCase() === "i") {
       event.preventDefault();
       inventoryOpen = true;
-      renderer.showInventoryScreen(game.player, game.turn, game.inventory);
+      renderer.showInventoryScreen(
+        game.maps[game.currentMapId].player,
+        game.turn,
+        game.inventory,
+      );
       return;
     }
 
@@ -176,13 +206,9 @@ function start(target: HTMLElement | string): void {
     }
 
     event.preventDefault();
-    game = advancePlayerTurn(
-      game,
-      action === "wait" ? null : action,
-      log,
-    );
+    game = advancePlayerTurn(game, action, log);
     renderGame();
-    if (game.player.health === 0) {
+    if (game.maps[game.currentMapId].player.health === 0) {
       gameOver = true;
       const response = renderer.showWindow(
         `You died after ${game.turn} turns. Press r to restart.`,
@@ -210,11 +236,18 @@ function start(target: HTMLElement | string): void {
 function createGameState(): GameState {
   const map = createCellularMap();
   const player = createPlayer(map);
-  return {
+  const forest: GameMapState = {
+    id: "forest",
     map,
     player,
     creatures: createCreatures(map, player, CELLULAR_CREATURES_PER_TYPE),
     groundItems: [createHealthPotion(player.x + 1, player.y)],
+    exploredCells: new Set<number>(),
+  };
+  return {
+    currentMapId: forest.id,
+    mapStack: [forest.id],
+    maps: { [forest.id]: forest },
     inventory: [],
     turn: 1,
   };
@@ -222,16 +255,43 @@ function createGameState(): GameState {
 
 export function advancePlayerTurn(
   game: GameState,
-  direction: Direction | null,
+  action: TurnAction | null,
   log: MessageLog,
 ): GameState {
+  let turnState = game;
+  if (action === "enter") {
+    const current = game.maps[game.currentMapId];
+    const entered =
+      current.map.environment === "cave"
+        ? descendCave(game)
+        : enterCave(game);
+    if (!entered) {
+      return game;
+    }
+    turnState = entered;
+  } else if (action === "ascend") {
+    const ascended = ascendMap(game);
+    if (!ascended) {
+      return game;
+    }
+    turnState = ascended;
+  }
+
+  const location = turnState.maps[turnState.currentMapId];
+  const direction =
+    action === "up" ||
+    action === "down" ||
+    action === "left" ||
+    action === "right"
+      ? action
+      : null;
   const result = direction
-    ? movePlayer(game.player, game.map, direction, game.creatures)
-    : { player: game.player, creatures: game.creatures };
-  const pickup = pickUpItemsAtPosition(result.player, game.groundItems);
-  const turn = game.turn + 1;
+    ? movePlayer(location.player, location.map, direction, location.creatures)
+    : { player: location.player, creatures: location.creatures };
+  const pickup = pickUpItemsAtPosition(result.player, location.groundItems);
+  const turn = turnState.turn + 1;
   const creatureTurn = takeCreatureTurns(
-    game.map,
+    location.map,
     result.player,
     result.creatures,
     Math.random,
@@ -267,11 +327,17 @@ export function advancePlayerTurn(
   }
 
   return {
-    ...game,
-    player: creatureTurn.player,
-    creatures: creatureTurn.creatures,
-    groundItems: pickup.remainingItems,
-    inventory: [...game.inventory, ...pickup.pickedUp],
+    ...turnState,
+    maps: {
+      ...turnState.maps,
+      [location.id]: {
+        ...location,
+        player: creatureTurn.player,
+        creatures: creatureTurn.creatures,
+        groundItems: pickup.remainingItems,
+      },
+    },
+    inventory: [...turnState.inventory, ...pickup.pickedUp],
     turn,
   };
 }
@@ -291,8 +357,135 @@ function getDirection(key: string): Direction | null {
   }
 }
 
-export function getTurnAction(key: string): Direction | "wait" | null {
-  return key === "." ? "wait" : getDirection(key);
+export function getTurnAction(key: string): TurnAction | null {
+  if (key === ".") {
+    return "wait";
+  }
+  if (key === ">") {
+    return "enter";
+  }
+  if (key === "<") {
+    return "ascend";
+  }
+  return getDirection(key);
+}
+
+function enterCave(game: GameState): GameState | null {
+  const forest = game.maps[game.currentMapId];
+  if (forest.map.cells[forest.player.x]?.[forest.player.y] !== CAVE_ENTRANCE) {
+    return null;
+  }
+  const entrance = forest.map.caveEntrances?.find(
+    ({ x, y }) => x === forest.player.x && y === forest.player.y,
+  );
+  if (!entrance) {
+    throw new Error("The cave entrance is missing its map metadata.");
+  }
+
+  const caveId = getCaveMapId(entrance.id, 0);
+  const maps = { ...game.maps };
+  if (!maps[caveId]) {
+    maps[caveId] = createCaveMapState(
+      caveId,
+      entrance.id,
+      0,
+      forest.id,
+      { x: forest.player.x, y: forest.player.y },
+    );
+  }
+  return {
+    ...game,
+    currentMapId: caveId,
+    mapStack: [...game.mapStack, caveId],
+    maps,
+  };
+}
+
+function descendCave(game: GameState): GameState | null {
+  const current = game.maps[game.currentMapId];
+  if (current.map.cells[current.player.x]?.[current.player.y] !== STAIRS_DOWN) {
+    return null;
+  }
+  if (current.caveEntranceId === undefined || current.depth === undefined) {
+    throw new Error("The cave level is missing its entrance or depth.");
+  }
+
+  const nextDepth = current.depth + 1;
+  const nextId = getCaveMapId(current.caveEntranceId, nextDepth);
+  const maps = { ...game.maps };
+  if (!maps[nextId]) {
+    maps[nextId] = createCaveMapState(
+      nextId,
+      current.caveEntranceId,
+      nextDepth,
+      current.id,
+      { x: current.player.x, y: current.player.y },
+    );
+  }
+  return {
+    ...game,
+    currentMapId: nextId,
+    mapStack: [...game.mapStack, nextId],
+    maps,
+  };
+}
+
+function ascendMap(game: GameState): GameState | null {
+  const current = game.maps[game.currentMapId];
+  if (current.map.cells[current.player.x]?.[current.player.y] !== STAIRS_UP) {
+    return null;
+  }
+  if (!current.parentMapId || !current.returnPosition) {
+    throw new Error("The cave level is missing its return destination.");
+  }
+  const parent = game.maps[current.parentMapId];
+  if (!parent || game.mapStack[game.mapStack.length - 2] !== parent.id) {
+    throw new Error("The cave map stack does not match its return destination.");
+  }
+  return {
+    ...game,
+    currentMapId: parent.id,
+    mapStack: game.mapStack.slice(0, -1),
+    maps: {
+      ...game.maps,
+      [parent.id]: {
+        ...parent,
+        player: {
+          ...parent.player,
+          ...current.returnPosition,
+        },
+      },
+    },
+  };
+}
+
+function createCaveMapState(
+  id: string,
+  caveEntranceId: string,
+  depth: number,
+  parentMapId: string,
+  returnPosition: { x: number; y: number },
+): GameMapState {
+  const caveLevel = createCaveLevel();
+  return {
+    id,
+    map: caveLevel.map,
+    player: {
+      ...createPlayer(caveLevel.map),
+      ...caveLevel.start,
+    },
+    creatures: [],
+    groundItems: caveLevel.mushrooms,
+    exploredCells: new Set<number>(),
+    caveEntranceId,
+    depth,
+    parentMapId,
+    returnPosition,
+  };
+}
+
+function getCaveMapId(caveEntranceId: string, depth: number): string {
+  return `cave:${caveEntranceId}:${depth}`;
 }
 
 if (typeof window !== "undefined") {

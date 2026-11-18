@@ -16,6 +16,10 @@ export const LOW_GRASS = 2;
 export const TALL_GRASS = 3;
 export const SHRUB = 4;
 export const TREE = 5;
+export const CAVE_ENTRANCE = 6;
+export const STAIRS_UP = 7;
+export const STAIRS_DOWN = 8;
+export const ROCK = 9;
 
 export type MapCell =
   | typeof FLOOR
@@ -23,12 +27,26 @@ export type MapCell =
   | typeof LOW_GRASS
   | typeof TALL_GRASS
   | typeof SHRUB
-  | typeof TREE;
+  | typeof TREE
+  | typeof CAVE_ENTRANCE
+  | typeof STAIRS_UP
+  | typeof STAIRS_DOWN
+  | typeof ROCK;
+
+export type MapEnvironment = "forest" | "cave";
+
+export interface CaveEntrance {
+  id: string;
+  x: number;
+  y: number;
+}
 
 export interface GameMap {
   width: number;
   height: number;
   cells: MapCell[][];
+  environment?: MapEnvironment;
+  caveEntrances?: CaveEntrance[];
 }
 
 export interface Player {
@@ -48,6 +66,10 @@ export interface BaseItem {
 
 export interface HealthPotion extends BaseItem {
   type: "health-potion";
+}
+
+export interface Mushroom extends BaseItem {
+  type: "mushroom";
 }
 
 export interface InventoryEntry {
@@ -135,7 +157,7 @@ export interface CreatureTurnResult {
 export type Direction = "up" | "down" | "left" | "right";
 
 export function blocksMovementOrVision(cell: MapCell): boolean {
-  return cell === WALL || cell === TREE;
+  return cell === WALL || cell === TREE || cell === ROCK;
 }
 
 export function createPlayer(map: GameMap): Player {
@@ -145,6 +167,16 @@ export function createPlayer(map: GameMap): Player {
     glyph: "@",
     health: 30,
     maxHealth: 30,
+  };
+}
+
+export function createMushroom(x: number, y: number): Mushroom {
+  return {
+    type: "mushroom",
+    name: "mushroom",
+    glyph: "%",
+    x,
+    y,
   };
 }
 
@@ -238,6 +270,7 @@ function canCreatureMoveTo(
     y < 0 ||
     y >= map.height ||
     (x === player.x && y === player.y) ||
+    isTransitionCell(map.cells[x]?.[y]) ||
     creatures.some(
       (other) =>
         other.ai !== creature.ai && other.x === x && other.y === y,
@@ -253,7 +286,16 @@ function canCreatureMoveTo(
   if (cell === WALL) {
     return false;
   }
+  if (cell === ROCK) {
+    return false;
+  }
   return movement === "tree" ? cell === TREE : cell !== TREE;
+}
+
+function isTransitionCell(cell: MapCell | undefined): boolean {
+  return (
+    cell === CAVE_ENTRANCE || cell === STAIRS_UP || cell === STAIRS_DOWN
+  );
 }
 
 export function createHealthPotion(x: number, y: number): HealthPotion {
@@ -335,6 +377,7 @@ export function createCreatures(
     for (let y = 1; y < map.height - 1; y += 1) {
       if (
         !blocksMovementOrVision(map.cells[x][y]) &&
+        !isTransitionCell(map.cells[x][y]) &&
         (x !== player.x || y !== player.y)
       ) {
         openCells.push({ x, y });

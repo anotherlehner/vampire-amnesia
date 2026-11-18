@@ -174,6 +174,10 @@
   var TALL_GRASS = 3;
   var SHRUB = 4;
   var TREE = 5;
+  var CAVE_ENTRANCE = 6;
+  var STAIRS_UP = 7;
+  var STAIRS_DOWN = 8;
+  var ROCK = 9;
   var CELLULAR_CREATURES_PER_TYPE = 10;
   var PLAYER_ATTACK_DAMAGE = 5;
   var CREATURE_TYPES = [
@@ -207,7 +211,7 @@
     }
   ];
   function blocksMovementOrVision(cell) {
-    return cell === WALL || cell === TREE;
+    return cell === WALL || cell === TREE || cell === ROCK;
   }
   function createPlayer(map) {
     return {
@@ -216,6 +220,15 @@
       glyph: "@",
       health: 30,
       maxHealth: 30
+    };
+  }
+  function createMushroom(x, y) {
+    return {
+      type: "mushroom",
+      name: "mushroom",
+      glyph: "%",
+      x,
+      y
     };
   }
   function takeCreatureTurns(map, player, creatures, random = Math.random, skipCreatureAI) {
@@ -278,7 +291,7 @@
     };
   }
   function canCreatureMoveTo(map, player, creatures, creature, x, y, movement) {
-    if (x < 0 || x >= map.width || y < 0 || y >= map.height || x === player.x && y === player.y || creatures.some(
+    if (x < 0 || x >= map.width || y < 0 || y >= map.height || x === player.x && y === player.y || isTransitionCell(map.cells[x]?.[y]) || creatures.some(
       (other) => other.ai !== creature.ai && other.x === x && other.y === y
     )) {
       return false;
@@ -290,7 +303,13 @@
     if (cell === WALL) {
       return false;
     }
+    if (cell === ROCK) {
+      return false;
+    }
     return movement === "tree" ? cell === TREE : cell !== TREE;
+  }
+  function isTransitionCell(cell) {
+    return cell === CAVE_ENTRANCE || cell === STAIRS_UP || cell === STAIRS_DOWN;
   }
   function createHealthPotion(x, y) {
     return {
@@ -348,7 +367,7 @@
     const openCells = [];
     for (let x = 1; x < map.width - 1; x += 1) {
       for (let y = 1; y < map.height - 1; y += 1) {
-        if (!blocksMovementOrVision(map.cells[x][y]) && (x !== player.x || y !== player.y)) {
+        if (!blocksMovementOrVision(map.cells[x][y]) && !isTransitionCell(map.cells[x][y]) && (x !== player.x || y !== player.y)) {
           openCells.push({ x, y });
         }
       }
@@ -4097,7 +4116,11 @@ void main() {
         [LOW_GRASS]: "#8bc34a",
         [TALL_GRASS]: "#4caf50",
         [SHRUB]: "#388e3c",
-        [TREE]: "#1b5e20"
+        [TREE]: "#1b5e20",
+        [CAVE_ENTRANCE]: "#d4a72c",
+        [STAIRS_UP]: "#d6c6a5",
+        [STAIRS_DOWN]: "#a36b3c",
+        [ROCK]: "#777777"
       },
       explored: {
         [FLOOR]: "#241914",
@@ -4105,7 +4128,11 @@ void main() {
         [LOW_GRASS]: "#374e1d",
         [TALL_GRASS]: "#1e4620",
         [SHRUB]: "#163818",
-        [TREE]: "#0a250c"
+        [TREE]: "#0a250c",
+        [CAVE_ENTRANCE]: "#4e3e12",
+        [STAIRS_UP]: "#494235",
+        [STAIRS_DOWN]: "#422a18",
+        [ROCK]: "#303030"
       }
     },
     entities: {
@@ -4152,7 +4179,11 @@ void main() {
         [LOW_GRASS]: "#9dbb73",
         [TALL_GRASS]: "#76aa7d",
         [SHRUB]: "#78b887",
-        [TREE]: "#74a27a"
+        [TREE]: "#74a27a",
+        [CAVE_ENTRANCE]: "#d8b15e",
+        [STAIRS_UP]: "#ddd0b6",
+        [STAIRS_DOWN]: "#c49b71",
+        [ROCK]: "#a49e95"
       },
       explored: {
         [FLOOR]: "#3b3028",
@@ -4160,7 +4191,11 @@ void main() {
         [LOW_GRASS]: "#3e4a2e",
         [TALL_GRASS]: "#304434",
         [SHRUB]: "#304a38",
-        [TREE]: "#2e412f"
+        [TREE]: "#2e412f",
+        [CAVE_ENTRANCE]: "#59491f",
+        [STAIRS_UP]: "#4f4a40",
+        [STAIRS_DOWN]: "#4a3a2a",
+        [ROCK]: "#44413c"
       }
     },
     entities: {
@@ -4180,6 +4215,41 @@ void main() {
       damage: "#ff8e8e"
     }
   };
+  var CAVE_PALETTE = {
+    terrain: {
+      background: "#11100f",
+      unseen: { foreground: "#11100f", background: "#11100f" },
+      visible: {
+        [FLOOR]: "#a7977e",
+        [WALL]: "#77716a",
+        [LOW_GRASS]: "#8b806d",
+        [TALL_GRASS]: "#857a68",
+        [SHRUB]: "#7d7668",
+        [TREE]: "#706b61",
+        [CAVE_ENTRANCE]: "#d8b15e",
+        [STAIRS_UP]: "#dfd0b1",
+        [STAIRS_DOWN]: "#c49b71",
+        [ROCK]: "#989188"
+      },
+      explored: {
+        [FLOOR]: "#494239",
+        [WALL]: "#393633",
+        [LOW_GRASS]: "#423d34",
+        [TALL_GRASS]: "#3e392f",
+        [SHRUB]: "#3a372f",
+        [TREE]: "#35322d",
+        [CAVE_ENTRANCE]: "#59491f",
+        [STAIRS_UP]: "#4f4a40",
+        [STAIRS_DOWN]: "#4a3a2a",
+        [ROCK]: "#44413c"
+      }
+    },
+    entities: {
+      player: { foreground: "#fff1cf", background: "#11100f" },
+      creature: { foreground: "#e5d6c3", background: "#11100f" },
+      item: { foreground: "#d8c59d", background: "#11100f" }
+    }
+  };
 
   // src/renderer.ts
   var HEALTH_BAR_WIDTH = 10;
@@ -4193,6 +4263,7 @@ void main() {
   var LOG_START_ROW = SEPARATOR_ROW + 1;
   var LOG_LINE_COUNT = 4;
   var FIELD_OF_VIEW_RADIUS = 20;
+  var CAVE_FIELD_OF_VIEW_RADIUS = FIELD_OF_VIEW_RADIUS / 2;
   var DISPLAY_HEIGHT = LOG_START_ROW + LOG_LINE_COUNT;
   var TILE_GLYPHS = {
     [FLOOR]: ".",
@@ -4200,7 +4271,11 @@ void main() {
     [LOW_GRASS]: ",",
     [TALL_GRASS]: ";",
     [SHRUB]: "*",
-    [TREE]: "T"
+    [TREE]: "T",
+    [CAVE_ENTRANCE]: ">",
+    [STAIRS_UP]: "<",
+    [STAIRS_DOWN]: ">",
+    [ROCK]: "o"
   };
   function getCellVisibility(visibleCells, exploredCells, mapWidth, x, y) {
     const index = y * mapWidth + x;
@@ -4235,11 +4310,11 @@ void main() {
     return {
       canvas,
       render: (state) => {
-        if (state.map !== exploredMap) {
+        if (!state.exploredCells && state.map !== exploredMap) {
           exploredCells.clear();
           exploredMap = state.map;
         }
-        drawGame(display, state, exploredCells);
+        drawGame(display, state, state.exploredCells ?? exploredCells);
       },
       showWindow: (text, responseKeys, turn) => showWindow(display, canvas, text, responseKeys, getPaletteForTurn(turn)),
       showHelpScreen: (turn) => drawHelpScreen(display, turn),
@@ -4352,6 +4427,8 @@ void main() {
       "Any key: Start the game",
       "Arrow keys: Move and attack",
       ".: Wait a turn",
+      ">: Enter a cave or descend",
+      "<: Return to the forest or ascend",
       "h: Show this help screen",
       "i: Open inventory",
       "l: Look around",
@@ -4399,10 +4476,16 @@ void main() {
   }
   function drawGame(display, state, exploredCells = /* @__PURE__ */ new Set()) {
     const { map, player, lookCursor } = state;
-    const palette = getPaletteForTurn(state.turn);
-    const visibleCells = findVisibleCells(map, player, exploredCells);
+    const uiPalette = getPaletteForTurn(state.turn);
+    const palette = map.environment === "cave" ? { ...uiPalette, ...CAVE_PALETTE } : uiPalette;
+    const visibleCells = findVisibleCells(
+      map,
+      player,
+      exploredCells,
+      map.environment === "cave" ? CAVE_FIELD_OF_VIEW_RADIUS : FIELD_OF_VIEW_RADIUS
+    );
     const viewport = getViewportOffset(map, player);
-    drawStatusBar(display, state, palette);
+    drawStatusBar(display, state, uiPalette);
     drawTerrain(display, map, viewport, visibleCells, exploredCells, palette);
     drawCreatures(display, state.creatures, map, viewport, visibleCells, palette);
     drawGroundItems(
@@ -4428,12 +4511,12 @@ void main() {
       display,
       SEPARATOR_ROW,
       "=".repeat(VIEWPORT_WIDTH),
-      palette.separator.foreground,
-      palette.separator.background
+      uiPalette.separator.foreground,
+      uiPalette.separator.background
     );
-    drawBottomPanel(display, state, palette);
+    drawBottomPanel(display, state, uiPalette);
   }
-  function findVisibleCells(map, player, exploredCells) {
+  function findVisibleCells(map, player, exploredCells, radius) {
     const visibleCells = /* @__PURE__ */ new Set();
     const fov = new fov_default.PreciseShadowcasting((x, y) => {
       if (x < 0 || x >= map.width || y < 0 || y >= map.height) {
@@ -4441,7 +4524,7 @@ void main() {
       }
       return !blocksMovementOrVision(map.cells[x][y]);
     });
-    fov.compute(player.x, player.y, FIELD_OF_VIEW_RADIUS, (x, y) => {
+    fov.compute(player.x, player.y, radius, (x, y) => {
       const index = y * map.width + x;
       visibleCells.add(index);
       exploredCells.add(index);
@@ -4698,6 +4781,14 @@ void main() {
         return "shrub";
       case TREE:
         return "tree";
+      case CAVE_ENTRANCE:
+        return "cave entrance";
+      case STAIRS_UP:
+        return "stairs up";
+      case STAIRS_DOWN:
+        return "stairs down";
+      case ROCK:
+        return "rock";
       default:
         return "unknown";
     }
@@ -4744,12 +4835,20 @@ void main() {
   // src/map.ts
   var CELLULAR_ITERATIONS = 4;
   var START_AREA_RADIUS = 1;
-  function createCellularMap(width = MAP_WIDTH, height = MAP_HEIGHT, random = Math.random) {
+  var DEFAULT_CAVE_ENTRANCE_COUNT = 5;
+  var CAVE_ROOM_COUNT_MIN = 4;
+  var CAVE_ROOM_COUNT_VARIATION = 3;
+  var CAVE_ROCK_CHANCE = 0.04;
+  var CAVE_MUSHROOM_CHANCE = 2e-3;
+  function createCellularMap(width = MAP_WIDTH, height = MAP_HEIGHT, random = Math.random, caveEntranceCount = DEFAULT_CAVE_ENTRANCE_COUNT) {
     if (!Number.isInteger(width) || width < 3) {
       throw new RangeError("Map width must be an integer of at least 3.");
     }
     if (!Number.isInteger(height) || height < 3) {
       throw new RangeError("Map height must be an integer of at least 3.");
+    }
+    if (!Number.isInteger(caveEntranceCount) || caveEntranceCount < 0) {
+      throw new RangeError("Cave entrance count must be a non-negative integer.");
     }
     const cellular = new map_default.Cellular(width, height, {
       topology: 4,
@@ -4781,7 +4880,22 @@ void main() {
       },
       0
     );
-    return { width, height, cells };
+    const openCells = [];
+    for (let x = 1; x < width - 1; x += 1) {
+      for (let y = 1; y < height - 1; y += 1) {
+        if (!blocksMovementOrVision(cells[x][y]) && (x !== startX || y !== startY)) {
+          openCells.push({ x, y });
+        }
+      }
+    }
+    shuffleCells2(openCells, random);
+    const caveEntrances = [];
+    for (let index = 0; index < Math.min(caveEntranceCount, openCells.length); index += 1) {
+      const position = openCells[index];
+      cells[position.x][position.y] = CAVE_ENTRANCE;
+      caveEntrances.push({ id: `cave-${index + 1}`, ...position });
+    }
+    return { width, height, cells, environment: "forest", caveEntrances };
   }
   function createGroundTile(roll) {
     if (roll < 0.5) {
@@ -4794,6 +4908,154 @@ void main() {
       return TALL_GRASS;
     }
     return SHRUB;
+  }
+  function createCaveLevel(width = VIEWPORT_WIDTH, height = VIEWPORT_HEIGHT, random = Math.random) {
+    if (!Number.isInteger(width) || width < 12) {
+      throw new RangeError("Cave width must be an integer of at least 12.");
+    }
+    if (!Number.isInteger(height) || height < 10) {
+      throw new RangeError("Cave height must be an integer of at least 10.");
+    }
+    const cells = Array.from(
+      { length: width },
+      () => Array.from({ length: height }, () => WALL)
+    );
+    const roomCount = CAVE_ROOM_COUNT_MIN + Math.floor(random() * CAVE_ROOM_COUNT_VARIATION);
+    const roomCenters = [];
+    for (let index = 0; index < roomCount; index += 1) {
+      const center = {
+        x: 1 + Math.floor(random() * (width - 2)),
+        y: 1 + Math.floor(random() * (height - 2))
+      };
+      const roomWidth = Math.min(7 + Math.floor(random() * 9), width - 2);
+      const roomHeight = Math.min(4 + Math.floor(random() * 5), height - 2);
+      carveRoom(cells, center, roomWidth, roomHeight);
+      const previousCenter = roomCenters[index - 1];
+      if (previousCenter) {
+        carveCorridor(cells, previousCenter, center, random() < 0.5);
+      }
+      roomCenters.push(center);
+    }
+    const start2 = roomCenters[Math.floor(random() * roomCenters.length)];
+    cells[start2.x][start2.y] = STAIRS_UP;
+    const floorCells = getFloorCells(cells);
+    let downstairs;
+    if (random() < 0.1) {
+      const candidates = floorCells.filter(
+        ({ x, y }) => Math.abs(x - start2.x) + Math.abs(y - start2.y) >= 5
+      );
+      if (candidates.length > 0) {
+        downstairs = candidates[Math.floor(random() * candidates.length)];
+        cells[downstairs.x][downstairs.y] = STAIRS_DOWN;
+      }
+    }
+    const mushrooms = [];
+    for (const position of floorCells) {
+      if ((position.x !== start2.x || position.y !== start2.y) && (!downstairs || position.x !== downstairs.x || position.y !== downstairs.y) && getAdjacentFloorCount(cells, position) >= 3 && random() < CAVE_ROCK_CHANCE) {
+        cells[position.x][position.y] = ROCK;
+      }
+    }
+    if (downstairs) {
+      carveCorridor(cells, start2, downstairs, true);
+      cells[start2.x][start2.y] = STAIRS_UP;
+      cells[downstairs.x][downstairs.y] = STAIRS_DOWN;
+    }
+    const reachableCells = getReachablePositions(cells, start2);
+    for (const position of getFloorCells(cells)) {
+      if (!reachableCells.has(`${position.x},${position.y}`)) {
+        cells[position.x][position.y] = WALL;
+      }
+    }
+    for (const position of getFloorCells(cells)) {
+      if (random() < CAVE_MUSHROOM_CHANCE) {
+        mushrooms.push(createMushroom(position.x, position.y));
+      }
+    }
+    return {
+      map: { width, height, cells, environment: "cave" },
+      start: start2,
+      downstairs,
+      mushrooms
+    };
+  }
+  function carveRoom(cells, center, width, height) {
+    const radiusX = Math.floor(width / 2);
+    const radiusY = Math.floor(height / 2);
+    for (let x = Math.max(1, center.x - radiusX); x <= Math.min(cells.length - 2, center.x + radiusX); x += 1) {
+      for (let y = Math.max(1, center.y - radiusY); y <= Math.min(cells[0].length - 2, center.y + radiusY); y += 1) {
+        const offsetX = (x - center.x) / Math.max(radiusX, 1);
+        const offsetY = (y - center.y) / Math.max(radiusY, 1);
+        if (offsetX * offsetX + offsetY * offsetY <= 1) {
+          cells[x][y] = FLOOR;
+        }
+      }
+    }
+  }
+  function carveCorridor(cells, start2, end, horizontalFirst) {
+    const carveHorizontal = (fromX, toX, y) => {
+      for (let x = Math.min(fromX, toX); x <= Math.max(fromX, toX); x += 1) {
+        cells[x][y] = FLOOR;
+      }
+    };
+    const carveVertical = (x, fromY, toY) => {
+      for (let y = Math.min(fromY, toY); y <= Math.max(fromY, toY); y += 1) {
+        cells[x][y] = FLOOR;
+      }
+    };
+    if (horizontalFirst) {
+      carveHorizontal(start2.x, end.x, start2.y);
+      carveVertical(end.x, start2.y, end.y);
+    } else {
+      carveVertical(start2.x, start2.y, end.y);
+      carveHorizontal(start2.x, end.x, end.y);
+    }
+  }
+  function getFloorCells(cells) {
+    const positions = [];
+    for (let x = 1; x < cells.length - 1; x += 1) {
+      for (let y = 1; y < cells[x].length - 1; y += 1) {
+        if (cells[x][y] === FLOOR) {
+          positions.push({ x, y });
+        }
+      }
+    }
+    return positions;
+  }
+  function getReachablePositions(cells, start2) {
+    const visited = /* @__PURE__ */ new Set([`${start2.x},${start2.y}`]);
+    const queue = [start2];
+    for (let index = 0; index < queue.length; index += 1) {
+      const position = queue[index];
+      for (const [offsetX, offsetY] of [
+        [0, -1],
+        [0, 1],
+        [-1, 0],
+        [1, 0]
+      ]) {
+        const x = position.x + offsetX;
+        const y = position.y + offsetY;
+        const key = `${x},${y}`;
+        if (x > 0 && x < cells.length - 1 && y > 0 && y < cells[0].length - 1 && !blocksMovementOrVision(cells[x][y]) && !visited.has(key)) {
+          visited.add(key);
+          queue.push({ x, y });
+        }
+      }
+    }
+    return visited;
+  }
+  function getAdjacentFloorCount(cells, position) {
+    return [
+      cells[position.x - 1][position.y],
+      cells[position.x + 1][position.y],
+      cells[position.x][position.y - 1],
+      cells[position.x][position.y + 1]
+    ].filter((cell) => cell === FLOOR).length;
+  }
+  function shuffleCells2(cells, random) {
+    for (let index = cells.length - 1; index > 0; index -= 1) {
+      const swapIndex = Math.floor(random() * (index + 1));
+      [cells[index], cells[swapIndex]] = [cells[swapIndex], cells[index]];
+    }
   }
 
   // src/main.ts
@@ -4808,10 +5070,16 @@ void main() {
       if (!game) {
         return;
       }
+      const location = game.maps[game.currentMapId];
       renderer.render({
-        ...game,
+        map: location.map,
+        player: location.player,
+        creatures: location.creatures,
+        groundItems: location.groundItems,
+        exploredCells: location.exploredCells,
         logMessages: log.getVisibleMessages(game.turn, LOG_LINE_COUNT),
-        lookCursor
+        lookCursor,
+        turn: game.turn
       });
     };
     renderer.showWelcomeScreen();
@@ -4864,7 +5132,8 @@ void main() {
         const direction = getDirection(event.key);
         if (direction) {
           event.preventDefault();
-          const viewport = getViewportOffset(game.map, game.player);
+          const location = game.maps[game.currentMapId];
+          const viewport = getViewportOffset(location.map, location.player);
           const nextPosition = {
             up: { x: lookCursor.x, y: lookCursor.y - 1 },
             down: { x: lookCursor.x, y: lookCursor.y + 1 },
@@ -4888,11 +5157,12 @@ void main() {
       if (inventoryOpen) {
         const key = event.key.toLowerCase();
         if (key.length === 1 && /^[a-z]$/.test(key)) {
-          const healthBeforeUse = game.player.health;
-          const usedItem = useInventoryItem(game.player, game.inventory, key);
+          const player = game.maps[game.currentMapId].player;
+          const healthBeforeUse = player.health;
+          const usedItem = useInventoryItem(player, game.inventory, key);
           if (usedItem) {
             event.preventDefault();
-            const healthRestored = game.player.health - healthBeforeUse;
+            const healthRestored = player.health - healthBeforeUse;
             log.add(
               `You use a ${usedItem.name} and recover ${healthRestored} HP`,
               game.turn
@@ -4905,14 +5175,19 @@ void main() {
       }
       if (event.key.toLowerCase() === "l") {
         event.preventDefault();
-        lookCursor = { x: game.player.x, y: game.player.y };
+        const player = game.maps[game.currentMapId].player;
+        lookCursor = { x: player.x, y: player.y };
         renderGame();
         return;
       }
       if (event.key.toLowerCase() === "i") {
         event.preventDefault();
         inventoryOpen = true;
-        renderer.showInventoryScreen(game.player, game.turn, game.inventory);
+        renderer.showInventoryScreen(
+          game.maps[game.currentMapId].player,
+          game.turn,
+          game.inventory
+        );
         return;
       }
       const action = getTurnAction(event.key);
@@ -4920,13 +5195,9 @@ void main() {
         return;
       }
       event.preventDefault();
-      game = advancePlayerTurn(
-        game,
-        action === "wait" ? null : action,
-        log
-      );
+      game = advancePlayerTurn(game, action, log);
       renderGame();
-      if (game.player.health === 0) {
+      if (game.maps[game.currentMapId].player.health === 0) {
         gameOver = true;
         const response = renderer.showWindow(
           `You died after ${game.turn} turns. Press r to restart.`,
@@ -4953,21 +5224,45 @@ void main() {
   function createGameState() {
     const map = createCellularMap();
     const player = createPlayer(map);
-    return {
+    const forest = {
+      id: "forest",
       map,
       player,
       creatures: createCreatures(map, player, CELLULAR_CREATURES_PER_TYPE),
       groundItems: [createHealthPotion(player.x + 1, player.y)],
+      exploredCells: /* @__PURE__ */ new Set()
+    };
+    return {
+      currentMapId: forest.id,
+      mapStack: [forest.id],
+      maps: { [forest.id]: forest },
       inventory: [],
       turn: 1
     };
   }
-  function advancePlayerTurn(game, direction, log) {
-    const result = direction ? movePlayer(game.player, game.map, direction, game.creatures) : { player: game.player, creatures: game.creatures };
-    const pickup = pickUpItemsAtPosition(result.player, game.groundItems);
-    const turn = game.turn + 1;
+  function advancePlayerTurn(game, action, log) {
+    let turnState = game;
+    if (action === "enter") {
+      const current = game.maps[game.currentMapId];
+      const entered = current.map.environment === "cave" ? descendCave(game) : enterCave(game);
+      if (!entered) {
+        return game;
+      }
+      turnState = entered;
+    } else if (action === "ascend") {
+      const ascended = ascendMap(game);
+      if (!ascended) {
+        return game;
+      }
+      turnState = ascended;
+    }
+    const location = turnState.maps[turnState.currentMapId];
+    const direction = action === "up" || action === "down" || action === "left" || action === "right" ? action : null;
+    const result = direction ? movePlayer(location.player, location.map, direction, location.creatures) : { player: location.player, creatures: location.creatures };
+    const pickup = pickUpItemsAtPosition(result.player, location.groundItems);
+    const turn = turnState.turn + 1;
     const creatureTurn = takeCreatureTurns(
-      game.map,
+      location.map,
       result.player,
       result.creatures,
       Math.random,
@@ -5001,11 +5296,17 @@ void main() {
       );
     }
     return {
-      ...game,
-      player: creatureTurn.player,
-      creatures: creatureTurn.creatures,
-      groundItems: pickup.remainingItems,
-      inventory: [...game.inventory, ...pickup.pickedUp],
+      ...turnState,
+      maps: {
+        ...turnState.maps,
+        [location.id]: {
+          ...location,
+          player: creatureTurn.player,
+          creatures: creatureTurn.creatures,
+          groundItems: pickup.remainingItems
+        }
+      },
+      inventory: [...turnState.inventory, ...pickup.pickedUp],
       turn
     };
   }
@@ -5024,7 +5325,121 @@ void main() {
     }
   }
   function getTurnAction(key) {
-    return key === "." ? "wait" : getDirection(key);
+    if (key === ".") {
+      return "wait";
+    }
+    if (key === ">") {
+      return "enter";
+    }
+    if (key === "<") {
+      return "ascend";
+    }
+    return getDirection(key);
+  }
+  function enterCave(game) {
+    const forest = game.maps[game.currentMapId];
+    if (forest.map.cells[forest.player.x]?.[forest.player.y] !== CAVE_ENTRANCE) {
+      return null;
+    }
+    const entrance = forest.map.caveEntrances?.find(
+      ({ x, y }) => x === forest.player.x && y === forest.player.y
+    );
+    if (!entrance) {
+      throw new Error("The cave entrance is missing its map metadata.");
+    }
+    const caveId = getCaveMapId(entrance.id, 0);
+    const maps = { ...game.maps };
+    if (!maps[caveId]) {
+      maps[caveId] = createCaveMapState(
+        caveId,
+        entrance.id,
+        0,
+        forest.id,
+        { x: forest.player.x, y: forest.player.y }
+      );
+    }
+    return {
+      ...game,
+      currentMapId: caveId,
+      mapStack: [...game.mapStack, caveId],
+      maps
+    };
+  }
+  function descendCave(game) {
+    const current = game.maps[game.currentMapId];
+    if (current.map.cells[current.player.x]?.[current.player.y] !== STAIRS_DOWN) {
+      return null;
+    }
+    if (current.caveEntranceId === void 0 || current.depth === void 0) {
+      throw new Error("The cave level is missing its entrance or depth.");
+    }
+    const nextDepth = current.depth + 1;
+    const nextId = getCaveMapId(current.caveEntranceId, nextDepth);
+    const maps = { ...game.maps };
+    if (!maps[nextId]) {
+      maps[nextId] = createCaveMapState(
+        nextId,
+        current.caveEntranceId,
+        nextDepth,
+        current.id,
+        { x: current.player.x, y: current.player.y }
+      );
+    }
+    return {
+      ...game,
+      currentMapId: nextId,
+      mapStack: [...game.mapStack, nextId],
+      maps
+    };
+  }
+  function ascendMap(game) {
+    const current = game.maps[game.currentMapId];
+    if (current.map.cells[current.player.x]?.[current.player.y] !== STAIRS_UP) {
+      return null;
+    }
+    if (!current.parentMapId || !current.returnPosition) {
+      throw new Error("The cave level is missing its return destination.");
+    }
+    const parent = game.maps[current.parentMapId];
+    if (!parent || game.mapStack[game.mapStack.length - 2] !== parent.id) {
+      throw new Error("The cave map stack does not match its return destination.");
+    }
+    return {
+      ...game,
+      currentMapId: parent.id,
+      mapStack: game.mapStack.slice(0, -1),
+      maps: {
+        ...game.maps,
+        [parent.id]: {
+          ...parent,
+          player: {
+            ...parent.player,
+            ...current.returnPosition
+          }
+        }
+      }
+    };
+  }
+  function createCaveMapState(id, caveEntranceId, depth, parentMapId, returnPosition) {
+    const caveLevel = createCaveLevel();
+    return {
+      id,
+      map: caveLevel.map,
+      player: {
+        ...createPlayer(caveLevel.map),
+        ...caveLevel.start
+      },
+      creatures: [],
+      groundItems: caveLevel.mushrooms,
+      exploredCells: /* @__PURE__ */ new Set(),
+      caveEntranceId,
+      depth,
+      parentMapId,
+      returnPosition
+    };
+  }
+  function getCaveMapId(caveEntranceId, depth) {
+    return `cave:${caveEntranceId}:${depth}`;
   }
   if (typeof window !== "undefined") {
     window.VampireAmnesia = { start };

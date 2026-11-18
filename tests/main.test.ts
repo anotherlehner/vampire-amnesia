@@ -1,7 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { advancePlayerTurn, GameState, getTurnAction } from "../src/main";
-import { FLOOR, GameMap, WALL } from "../src/game";
-import { MessageLog } from "../src/messageLog";
+import {
+  advancePlayerTurn,
+  GameState,
+  GameMapState,
+  getTurnAction,
+} from "../src/main";
+import {
+  CAVE_ENTRANCE,
+  createMushroom,
+  FLOOR,
+  GameMap,
+  STAIRS_DOWN,
+  STAIRS_UP,
+  WALL,
+} from "../src/game";
+import { MessageLog as TurnLog } from "../src/messageLog";
 
 function createGameState(): GameState {
   const width = 12;
@@ -9,11 +22,19 @@ function createGameState(): GameState {
   const map: GameMap = {
     width,
     height,
-    cells: Array.from({ length: width }, () =>
-      Array.from({ length: height }, () => FLOOR),
+    environment: "forest",
+    caveEntrances: [{ id: "cave-test", x: 8, y: 8 }],
+    cells: Array.from({ length: width }, (_, x) =>
+      Array.from({ length: height }, (_, y) =>
+        x === 0 || y === 0 || x === width - 1 || y === height - 1
+          ? WALL
+          : FLOOR,
+      ),
     ),
   };
-  return {
+  map.cells[8][8] = CAVE_ENTRANCE;
+  const forest: GameMapState = {
+    id: "forest",
     map,
     player: { x: 4, y: 4, glyph: "@", health: 30, maxHealth: 30 },
     creatures: [
@@ -35,6 +56,12 @@ function createGameState(): GameState {
       },
     ],
     groundItems: [],
+    exploredCells: new Set<number>(),
+  };
+  return {
+    currentMapId: forest.id,
+    mapStack: [forest.id],
+    maps: { [forest.id]: forest },
     inventory: [],
     turn: 1,
   };
@@ -43,27 +70,115 @@ function createGameState(): GameState {
 describe("turn advancement", () => {
   it("advances the turn and creature AI when movement is blocked", () => {
     const game = createGameState();
-    game.map.cells[3][4] = WALL;
+    game.maps.forest.map.cells[3][4] = WALL;
 
-    const next = advancePlayerTurn(game, "left", new MessageLog());
+    const next = advancePlayerTurn(game, "left", new TurnLog());
 
     expect(next.turn).toBe(2);
-    expect(next.player).toMatchObject({ x: 4, y: 4 });
-    expect(next.creatures[0]).toMatchObject({ x: 6, y: 4 });
+    expect(next.maps.forest.player).toMatchObject({ x: 4, y: 4 });
+    expect(next.maps.forest.creatures[0]).toMatchObject({ x: 6, y: 4 });
   });
 
   it("advances a wait action without moving the player", () => {
     const game = createGameState();
-    const next = advancePlayerTurn(game, null, new MessageLog());
+    const next = advancePlayerTurn(game, null, new TurnLog());
 
     expect(next.turn).toBe(2);
-    expect(next.player).toMatchObject({ x: 4, y: 4 });
-    expect(next.creatures[0]).toMatchObject({ x: 6, y: 4 });
+    expect(next.maps.forest.player).toMatchObject({ x: 4, y: 4 });
+    expect(next.maps.forest.creatures[0]).toMatchObject({ x: 6, y: 4 });
   });
 
-  it("maps the period key to a wait action", () => {
+  it("maps movement, wait, and cave controls to turn actions", () => {
     expect(getTurnAction(".")).toBe("wait");
     expect(getTurnAction("ArrowUp")).toBe("up");
+    expect(getTurnAction(">")).toBe("enter");
+    expect(getTurnAction("<")).toBe("ascend");
     expect(getTurnAction("x")).toBeNull();
+  });
+
+  it("enters and revisits a cave without replacing its generated map", () => {
+    const game = createGameState();
+    game.maps.forest.player = { ...game.maps.forest.player, x: 8, y: 8 };
+
+    const entered = advancePlayerTurn(game, "enter", new TurnLog());
+    const caveId = "cave:cave-test:0";
+    const cave = entered.maps[caveId];
+    const caveMap = cave.map;
+    const cavePlayer = cave.player;
+    cave.exploredCells.add(cave.player.y * cave.map.width + cave.player.x);
+    cave.groundItems.push(createMushroom(1, 1));
+    expect(entered.currentMapId).toBe(caveId);
+    expect(entered.mapStack).toEqual(["forest", caveId]);
+    expect(cave.map.cells[cave.player.x][cave.player.y]).toBe(STAIRS_UP);
+
+    const returned = advancePlayerTurn(entered, "ascend", new TurnLog());
+    expect(returned.currentMapId).toBe("forest");
+    expect(returned.mapStack).toEqual(["forest"]);
+    expect(returned.maps.forest.player).toMatchObject({ x: 8, y: 8 });
+    expect(returned.maps[caveId].map).toBe(caveMap);
+
+    const revisited = advancePlayerTurn(returned, "enter", new TurnLog());
+    expect(revisited.currentMapId).toBe(caveId);
+    expect(revisited.maps[caveId].map).toBe(caveMap);
+    expect(revisited.maps[caveId].player).toEqual(cavePlayer);
+    expect(revisited.maps[caveId].exploredCells).toEqual(
+      new Set([cave.player.y * cave.map.width + cave.player.x]),
+    );
+    expect(revisited.maps[caveId].groundItems).toContainEqual(
+      createMushroom(1, 1),
+    );
+  });
+
+  it("descends to a new level and returns to the parent stair", () => {
+    const game = createGameState();
+    game.maps.forest.player = { ...game.maps.forest.player, x: 8, y: 8 };
+    const entered = advancePlayerTurn(game, "enter", new TurnLog());
+    const caveId = entered.currentMapId;
+    const cave = entered.maps[caveId];
+    const downstairs = { x: cave.player.x + 1, y: cave.player.y };
+    cave.map.cells[downstairs.x][downstairs.y] = STAIRS_DOWN;
+
+    const atStairs = advancePlayerTurn(entered, "right", new TurnLog());
+    const descended = advancePlayerTurn(atStairs, "enter", new TurnLog());
+    const deeperId = "cave:cave-test:1";
+    const deeperMap = descended.maps[deeperId].map;
+    expect(descended.currentMapId).toBe(deeperId);
+    expect(descended.mapStack).toEqual(["forest", caveId, deeperId]);
+    expect(
+      descended.maps[deeperId].map.cells[
+        descended.maps[deeperId].player.x
+      ][descended.maps[deeperId].player.y],
+    ).toBe(STAIRS_UP);
+
+    const returned = advancePlayerTurn(descended, "ascend", new TurnLog());
+    expect(returned.currentMapId).toBe(caveId);
+    expect(returned.maps[caveId].player).toMatchObject(downstairs);
+    expect(returned.mapStack).toEqual(["forest", caveId]);
+
+    const atUpStairs = advancePlayerTurn(returned, "left", new TurnLog());
+    const atDownStairs = advancePlayerTurn(atUpStairs, "right", new TurnLog());
+    const revisited = advancePlayerTurn(atDownStairs, "enter", new TurnLog());
+    expect(revisited.currentMapId).toBe(deeperId);
+    expect(revisited.maps[deeperId].map).toBe(deeperMap);
+  });
+
+  it("collects mushrooms into inventory without applying an effect", () => {
+    const game = createGameState();
+    const mushroom = createMushroom(4, 4);
+    game.maps.forest.groundItems.push(mushroom);
+    game.maps.forest.player.health = 20;
+
+    const next = advancePlayerTurn(game, null, new TurnLog());
+
+    expect(next.inventory).toEqual([mushroom]);
+    expect(next.maps.forest.groundItems).toEqual([]);
+    expect(next.maps.forest.player.health).toBe(20);
+  });
+
+  it("ignores cave travel keys when the player is not on a transition cell", () => {
+    const game = createGameState();
+
+    expect(advancePlayerTurn(game, "enter", new TurnLog())).toBe(game);
+    expect(advancePlayerTurn(game, "ascend", new TurnLog())).toBe(game);
   });
 });

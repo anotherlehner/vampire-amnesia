@@ -4,6 +4,9 @@ import {
   FLOOR,
   GameMap,
   LOW_GRASS,
+  ROCK,
+  STAIRS_DOWN,
+  STAIRS_UP,
   TREE,
   TALL_GRASS,
   VIEWPORT_HEIGHT,
@@ -16,13 +19,18 @@ import {
   drawHelpScreen,
   drawWindow,
   drawWelcomeScreen,
+  CAVE_FIELD_OF_VIEW_RADIUS,
   FIELD_OF_VIEW_RADIUS,
   formatGameTime,
   getPaletteForTurn,
   GameDisplay,
   LOG_LINE_COUNT,
 } from "../src/renderer";
-import { DAY_PALETTE, NIGHT_PALETTE } from "../src/palette";
+import {
+  CAVE_PALETTE,
+  DAY_PALETTE,
+  NIGHT_PALETTE,
+} from "../src/palette";
 
 // SKIPPED test: keyboard startup, turn handling, and showWindow responses need
 // a real canvas event target; mocking ROT's browser display would be overly complex.
@@ -152,12 +160,14 @@ describe("drawGame", () => {
     expect(rowText(2)).toBe("Any key: Start the game");
     expect(rowText(3)).toBe("Arrow keys: Move and attack");
     expect(rowText(4)).toBe(".: Wait a turn");
-    expect(rowText(5)).toBe("h: Show this help screen");
-    expect(rowText(6)).toBe("i: Open inventory");
-    expect(rowText(7)).toBe("l: Look around");
-    expect(rowText(8)).toBe("a-z: Use an inventory item");
-    expect(rowText(9)).toBe("Escape: Close help, inventory, or look mode");
-    expect(rowText(10)).toBe("r: Restart after death");
+    expect(rowText(5)).toBe(">: Enter a cave or descend");
+    expect(rowText(6)).toBe("<: Return to the forest or ascend");
+    expect(rowText(7)).toBe("h: Show this help screen");
+    expect(rowText(8)).toBe("i: Open inventory");
+    expect(rowText(9)).toBe("l: Look around");
+    expect(rowText(10)).toBe("a-z: Use an inventory item (on the inventory screen)");
+    expect(rowText(11)).toBe("Escape: Close help, inventory, or look mode");
+    expect(rowText(12)).toBe("r: Restart after death");
   });
 
   it("lists inventory items and gives the return control", () => {
@@ -718,5 +728,124 @@ describe("drawGame", () => {
       foreground: NIGHT_PALETTE.terrain.unseen.foreground,
       background: NIGHT_PALETTE.terrain.unseen.background,
     });
+  });
+
+  it("uses half visibility and stable cave world colors without changing the UI palette", () => {
+    const map = createTestMap(VIEWPORT_WIDTH, VIEWPORT_HEIGHT);
+    map.environment = "cave";
+    map.cells[31][17] = STAIRS_DOWN;
+    map.cells[32][17] = STAIRS_UP;
+    map.cells[37][15] = ROCK;
+    const player = { ...createPlayer(map), x: 30, y: 17 };
+    const creature = {
+      x: 35,
+      y: 17,
+      glyph: "G",
+      name: "Gargoyle",
+      health: 10,
+      maxHealth: 10,
+      damage: 6,
+      ai: {
+        type: "gargoyle" as const,
+        originX: 35,
+        originY: 17,
+        hostile: false,
+      },
+    };
+    const state = {
+      map,
+      player,
+      creatures: [creature],
+      groundItems: [{ name: "mushroom", glyph: "%", x: 36, y: 17 }],
+      logMessages: [],
+    };
+    const renderWorld = (turn: number): {
+      terrain?: DrawCall;
+      upStairs?: DrawCall;
+      downStairs?: DrawCall;
+      rock?: DrawCall;
+      player?: DrawCall;
+      creature?: DrawCall;
+      mushroom?: DrawCall;
+      visibleEdge?: DrawCall;
+      unseenEdge?: DrawCall;
+      status?: DrawCall;
+    } => {
+      const display = new RecordingDisplay();
+      drawGame(display, { ...state, turn });
+      const at = (x: number, y: number): DrawCall | undefined =>
+        display.calls
+          .filter((call) => call.x === x && call.y === y)
+          .slice(-1)[0];
+      return {
+        terrain: at(33, 18),
+        downStairs: at(31, 18),
+        upStairs: at(32, 18),
+        rock: at(37, 16),
+        player: at(30, 18),
+        creature: at(35, 18),
+        mushroom: at(36, 18),
+        visibleEdge: at(40, 18),
+        unseenEdge: at(41, 18),
+        status: at(0, 0),
+      };
+    };
+
+    const night = renderWorld(1);
+    const day = renderWorld(3601);
+
+    expect(CAVE_FIELD_OF_VIEW_RADIUS).toBe(FIELD_OF_VIEW_RADIUS / 2);
+    expect(night.terrain).toMatchObject({
+      glyph: ".",
+      foreground: CAVE_PALETTE.terrain.visible[FLOOR],
+      background: CAVE_PALETTE.terrain.background,
+    });
+    expect(night.player).toMatchObject({
+      glyph: "@",
+      foreground: CAVE_PALETTE.entities.player.foreground,
+      background: CAVE_PALETTE.entities.player.background,
+    });
+    expect(night.downStairs).toMatchObject({
+      glyph: ">",
+      foreground: CAVE_PALETTE.terrain.visible[STAIRS_DOWN],
+    });
+    expect(night.upStairs).toMatchObject({
+      glyph: "<",
+      foreground: CAVE_PALETTE.terrain.visible[STAIRS_UP],
+    });
+    expect(night.rock).toMatchObject({
+      glyph: "o",
+      foreground: CAVE_PALETTE.terrain.visible[ROCK],
+    });
+    expect(night.creature?.foreground).toBe(CAVE_PALETTE.entities.creature.foreground);
+    expect(night.mushroom?.foreground).toBe(CAVE_PALETTE.entities.item.foreground);
+    expect(night.visibleEdge?.foreground).toBe(
+      CAVE_PALETTE.terrain.visible[FLOOR],
+    );
+    expect(night.unseenEdge?.foreground).toBe(
+      CAVE_PALETTE.terrain.unseen.foreground,
+    );
+    expect(night.status?.background).toBe(NIGHT_PALETTE.statusBar.background);
+    expect(day.status?.background).toBe(DAY_PALETTE.statusBar.background);
+    expect({
+      terrain: night.terrain,
+      downStairs: night.downStairs,
+      upStairs: night.upStairs,
+      rock: night.rock,
+      player: night.player,
+      creature: night.creature,
+      mushroom: night.mushroom,
+      visibleEdge: night.visibleEdge,
+    }).toEqual({
+      terrain: day.terrain,
+      downStairs: day.downStairs,
+      upStairs: day.upStairs,
+      rock: day.rock,
+      player: day.player,
+      creature: day.creature,
+      mushroom: day.mushroom,
+      visibleEdge: day.visibleEdge,
+    });
+    expect(night.status?.background).not.toBe(day.status?.background);
   });
 });

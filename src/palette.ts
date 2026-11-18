@@ -1,7 +1,11 @@
 import {
+  CAVE_ENTRANCE,
   FLOOR,
   LOW_GRASS,
+  ROCK,
   SHRUB,
+  STAIRS_DOWN,
+  STAIRS_UP,
   TALL_GRASS,
   TREE,
   WALL,
@@ -81,6 +85,10 @@ export const DAY_PALETTE: GamePalette = {
       [TALL_GRASS]: "#4caf50",
       [SHRUB]: "#388e3c",
       [TREE]: "#1b5e20",
+      [CAVE_ENTRANCE]: "#d4a72c",
+      [STAIRS_UP]: "#d6c6a5",
+      [STAIRS_DOWN]: "#a36b3c",
+      [ROCK]: "#777777",
     },
     explored: {
       [FLOOR]: "#241914",
@@ -89,6 +97,10 @@ export const DAY_PALETTE: GamePalette = {
       [TALL_GRASS]: "#1e4620",
       [SHRUB]: "#163818",
       [TREE]: "#0a250c",
+      [CAVE_ENTRANCE]: "#4e3e12",
+      [STAIRS_UP]: "#494235",
+      [STAIRS_DOWN]: "#422a18",
+      [ROCK]: "#303030",
     },
   },
   entities: {
@@ -137,6 +149,10 @@ export const NIGHT_PALETTE: GamePalette = {
       [TALL_GRASS]: "#76aa7d",
       [SHRUB]: "#78b887",
       [TREE]: "#74a27a",
+      [CAVE_ENTRANCE]: "#d8b15e",
+      [STAIRS_UP]: "#ddd0b6",
+      [STAIRS_DOWN]: "#c49b71",
+      [ROCK]: "#a49e95",
     },
     explored: {
       [FLOOR]: "#3b3028",
@@ -145,6 +161,10 @@ export const NIGHT_PALETTE: GamePalette = {
       [TALL_GRASS]: "#304434",
       [SHRUB]: "#304a38",
       [TREE]: "#2e412f",
+      [CAVE_ENTRANCE]: "#59491f",
+      [STAIRS_UP]: "#4f4a40",
+      [STAIRS_DOWN]: "#4a3a2a",
+      [ROCK]: "#44413c",
     },
   },
   entities: {
@@ -162,5 +182,41 @@ export const NIGHT_PALETTE: GamePalette = {
     welcome: "#8cb4ff",
     combat: "#ffc477",
     damage: "#ff8e8e",
+  },
+};
+
+export const CAVE_PALETTE: Pick<GamePalette, "terrain" | "entities"> = {
+  terrain: {
+    background: "#11100f",
+    unseen: { foreground: "#11100f", background: "#11100f" },
+    visible: {
+      [FLOOR]: "#a7977e",
+      [WALL]: "#77716a",
+      [LOW_GRASS]: "#8b806d",
+      [TALL_GRASS]: "#857a68",
+      [SHRUB]: "#7d7668",
+      [TREE]: "#706b61",
+      [CAVE_ENTRANCE]: "#d8b15e",
+      [STAIRS_UP]: "#dfd0b1",
+      [STAIRS_DOWN]: "#c49b71",
+      [ROCK]: "#989188",
+    },
+    explored: {
+      [FLOOR]: "#494239",
+      [WALL]: "#393633",
+      [LOW_GRASS]: "#423d34",
+      [TALL_GRASS]: "#3e392f",
+      [SHRUB]: "#3a372f",
+      [TREE]: "#35322d",
+      [CAVE_ENTRANCE]: "#59491f",
+      [STAIRS_UP]: "#4f4a40",
+      [STAIRS_DOWN]: "#4a3a2a",
+      [ROCK]: "#44413c",
+    },
+  },
+  entities: {
+    player: { foreground: "#fff1cf", background: "#11100f" },
+    creature: { foreground: "#e5d6c3", background: "#11100f" },
+    item: { foreground: "#d8c59d", background: "#11100f" },
   },
 };

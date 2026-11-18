@@ -38,9 +38,17 @@ landscape at the cursor. Press `i` to open the inventory and `Esc` to return to
 the game. Health potions are picked up
 automatically when you walk over them. Inventory items are listed alphabetically
 with letter shortcuts; press an item's letter to use it. Health potions restore
-10 HP, up to the player's maximum. The world is a 100x100 map with a wall
-boundary and sparse, randomly placed `#` obstacles. The player cannot walk
-through walls or obstacles. The interface uses a 60x41 character
+10 HP, up to the player's maximum. Mushrooms found in caves are also picked up
+automatically and stored in inventory, but have no effect yet. The player
+starts in a 100x100 forest with five randomly placed cave entrances. Stand on a
+`>` entrance and press `>` to enter; press `>` on a cave's down stair to descend
+when one is present. Stand on `<` and press `<` to return to the previous map.
+New 60x35 cave levels are generated on first entry and retained for future
+visits. Cave visibility is half the forest radius, and cave interior colors do
+not change between day and night; the rest of the interface continues to
+follow the time of day. The forest has a wall boundary and sparse,
+randomly placed obstacles. The player cannot walk through walls or obstacles.
+The interface uses a 60x41 character
 grid: a status row at the top, a 60x35 play area that scrolls across the world,
 and a four-row message area at the bottom, separated from the play area by a
 line. The player stays centered in the view while it can scroll and moves
@@ -57,5 +65,6 @@ Run the unit tests with:
 npm test
 ```
 
-The tests cover room generation, player placement, and movement without
-starting a browser or rendering the game.
+The tests cover forest and cave generation, map transitions and persistence,
+visibility, palettes, player placement, and movement without starting a browser
+or rendering the game.
