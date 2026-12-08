@@ -115,6 +115,24 @@ describe("createCellularMap", () => {
     }
   });
 
+  it("keeps the spawn area as dirt without cave entrances", () => {
+    const map = createCellularMap(MAP_WIDTH, MAP_HEIGHT, () => 0.9);
+    const startX = Math.floor(map.width / 2);
+    const startY = Math.floor(map.height / 2);
+
+    for (let x = startX - 1; x <= startX + 1; x += 1) {
+      for (let y = startY - 1; y <= startY + 1; y += 1) {
+        expect(map.cells[x][y]).toBe(FLOOR);
+      }
+    }
+    expect(
+      map.caveEntrances?.some(
+        ({ x, y }) =>
+          Math.abs(x - startX) <= 1 && Math.abs(y - startY) <= 1,
+      ),
+    ).toBe(false);
+  });
+
   it("rejects dimensions too small to contain a cellular map", () => {
     expect(() => createCellularMap(2, MAP_HEIGHT)).toThrow(RangeError);
     expect(() => createCellularMap(MAP_WIDTH, 2)).toThrow(RangeError);

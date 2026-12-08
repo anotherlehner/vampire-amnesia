@@ -107,7 +107,9 @@ export function createCellularMap(
         cells[x][y] = TREE;
         return;
       }
-      cells[x][y] = createGroundTile(random());
+      cells[x][y] = isStartArea(x, y, startX, startY)
+        ? FLOOR
+        : createGroundTile(random());
     },
     0,
   );
@@ -117,7 +119,7 @@ export function createCellularMap(
     for (let y = 1; y < height - 1; y += 1) {
       if (
         !blocksMovementOrVision(cells[x][y]) &&
-        (x !== startX || y !== startY)
+        !isStartArea(x, y, startX, startY)
       ) {
         openCells.push({ x, y });
       }
@@ -137,6 +139,18 @@ export function createCellularMap(
   }
 
   return { width, height, cells, environment: "forest", caveEntrances };
+}
+
+function isStartArea(
+  x: number,
+  y: number,
+  startX: number,
+  startY: number,
+): boolean {
+  return (
+    Math.abs(x - startX) <= START_AREA_RADIUS &&
+    Math.abs(y - startY) <= START_AREA_RADIUS
+  );
 }
 
 function createGroundTile(roll: number): MapCell {

@@ -4294,14 +4294,14 @@ void main() {
           cells[x][y] = TREE;
           return;
         }
-        cells[x][y] = createGroundTile(random());
+        cells[x][y] = isStartArea(x, y, startX, startY) ? FLOOR : createGroundTile(random());
       },
       0
     );
     const openCells = [];
     for (let x = 1; x < width - 1; x += 1) {
       for (let y = 1; y < height - 1; y += 1) {
-        if (!blocksMovementOrVision(cells[x][y]) && (x !== startX || y !== startY)) {
+        if (!blocksMovementOrVision(cells[x][y]) && !isStartArea(x, y, startX, startY)) {
           openCells.push({ x, y });
         }
       }
@@ -4314,6 +4314,9 @@ void main() {
       caveEntrances.push({ id: `cave-${index + 1}`, ...position });
     }
     return { width, height, cells, environment: "forest", caveEntrances };
+  }
+  function isStartArea(x, y, startX, startY) {
+    return Math.abs(x - startX) <= START_AREA_RADIUS && Math.abs(y - startY) <= START_AREA_RADIUS;
   }
   function createGroundTile(roll) {
     if (roll < 0.5) {
