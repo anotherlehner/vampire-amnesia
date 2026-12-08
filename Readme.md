@@ -80,6 +80,13 @@ window pauses the game; press `r`, `Enter`, or Cross/A to restart.
 The welcome screen starts a new cellular map when any key or gamepad button is
 pressed; maps
 randomly scatter ten each of Monkeys, Apes, Gargoyles, and Tortoises.
+The player begins at level 1 with 20 health and the `player-skill`. Skill use
+rolls a d20 and succeeds on 6-20. A successful player skill grants 5 experience;
+level targets require `target level * 10` experience, and each level-up adds 5
+to current and maximum health. The status bar shows the player's level and
+progress toward the next level. Creatures spawn within one level of the player
+and have level-scaled health. Each creature starts with one placeholder skill
+named after it, such as `monkey-skill`.
 The welcome screen shows the current build as `Version N` beneath the
 `Vampire Amnesia` title, and the help screen shows it in the upper-right corner.
 Controller input uses the browser's standard Gamepad API button layout, so the

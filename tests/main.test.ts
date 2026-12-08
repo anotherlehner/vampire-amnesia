@@ -18,7 +18,7 @@ import { createHealthPotion, createMushroom } from "../src/factory";
 import type { GameMap, GameMapState, GameState } from "../src/model";
 
 function advanceGame(game: GameState, action: Parameters<typeof advancePlayerTurn>[1]) {
-  return advancePlayerTurn(game, action).game;
+  return advancePlayerTurn(game, action, () => 0.99).game;
 }
 
 function createGameState(): GameState {
@@ -41,7 +41,16 @@ function createGameState(): GameState {
   const forest: GameMapState = {
     id: "forest",
     map,
-    player: { x: 4, y: 4, glyph: "@", health: 30, maxHealth: 30 },
+    player: {
+      x: 4,
+      y: 4,
+      glyph: "@",
+      health: 30,
+      maxHealth: 30,
+      level: 1,
+      experience: 0,
+      skills: [{ name: "player-skill" }],
+    },
     creatures: [
       {
         x: 7,
@@ -51,6 +60,8 @@ function createGameState(): GameState {
         health: 10,
         maxHealth: 10,
         damage: 6,
+        level: 1,
+        skills: [{ name: "gargoyle-skill" }],
         ai: {
           type: "gargoyle",
           originX: 7,
@@ -226,6 +237,43 @@ describe("turn advancement", () => {
     expect(revisited.maps[caveId].groundItems).toContainEqual(
       createMushroom(1, 1),
     );
+  });
+
+  it("preserves player progression when moving between retained maps", () => {
+    const game = createGameState();
+    game.maps.forest.player = {
+      ...game.maps.forest.player,
+      x: 8,
+      y: 8,
+      level: 2,
+      experience: 12,
+      health: 18,
+      maxHealth: 25,
+    };
+
+    const entered = advanceGame(game, "contextual");
+    expect(entered.maps[entered.currentMapId].player).toMatchObject({
+      level: 2,
+      experience: 12,
+      health: 18,
+      maxHealth: 25,
+    });
+
+    entered.maps[entered.currentMapId].player = {
+      ...entered.maps[entered.currentMapId].player,
+      level: 3,
+      experience: 4,
+      health: 29,
+      maxHealth: 30,
+    };
+    const returned = advanceGame(entered, "contextual");
+
+    expect(returned.maps.forest.player).toMatchObject({
+      level: 3,
+      experience: 4,
+      health: 29,
+      maxHealth: 30,
+    });
   });
 
   it("descends to a new level and returns to the parent stair", () => {

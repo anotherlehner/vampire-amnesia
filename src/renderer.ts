@@ -43,6 +43,7 @@ import {
   interpolateGamePalette,
 } from "./palette";
 import type { ColorPair, GamePalette } from "./palette";
+import { experienceRequiredForLevel } from "./progression";
 
 const HEALTH_BAR_WIDTH = 10;
 const PLAY_AREA_TOP = 1;
@@ -540,7 +541,9 @@ function drawPlayerStatusBar(
   currentTileName?: string,
 ): void {
   const clock = formatGameClock(gameTimeSeconds);
-  const statusText = `TIME: ${clock}          HP: `;
+  const nextLevelExperience = experienceRequiredForLevel(player.level + 1);
+  const statusText =
+    `TIME: ${clock}  L${player.level} XP:${player.experience}/${nextLevelExperience}  HP: `;
   drawRow(
     display,
     0,

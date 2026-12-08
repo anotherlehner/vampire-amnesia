@@ -1,4 +1,5 @@
 import { chooseCreatureIntent } from "./creatureAi";
+import { rollD20, type RandomSource } from "./dice";
 import type {
   CreatureAIContext,
   CreatureMovement,
@@ -8,6 +9,7 @@ import {
   CELLULAR_CREATURES_PER_TYPE,
   CAVE_ENTRANCE,
   DAY_START_HOUR,
+  EXPERIENCE_PER_SUCCESSFUL_SKILL,
   GAME_START_TIME_SECONDS,
   KEYBOARD_CONTROLS,
   NIGHT_START_HOUR,
@@ -15,6 +17,8 @@ import {
   PLAYER_ATTACK_DAMAGE,
   ROCK,
   SECONDS_PER_DAY,
+  PLAYER_HEALTH_PER_LEVEL,
+  SKILL_SUCCESS_THRESHOLD,
   STAIRS_DOWN,
   STAIRS_UP,
   SUN_WARNING_SECONDS_BEFORE_TRANSITION,
@@ -45,6 +49,8 @@ import type {
   MapCell,
   Player,
   PlayerTurnResult,
+  Skill,
+  SkillUseResult,
   TurnAction,
 } from "./model";
 import {
@@ -52,12 +58,13 @@ import {
   createCaveLevel,
   createCellularMap,
 } from "./map";
+import { awardPlayerExperience } from "./progression";
 
 export function takeCreatureTurns(
   map: GameMap,
   player: Player,
   creatures: Creature[],
-  random: () => number = Math.random,
+  random: RandomSource = Math.random,
   skipCreatureAI?: CreatureAIState,
 ): CreatureTurnResult {
   let updatedPlayer = player;
@@ -105,15 +112,23 @@ export function takeCreatureTurns(
     const intent = chooseCreatureIntent(context);
 
     if (intent.type === "attack") {
-      const damage = Math.min(creature.damage, updatedPlayer.health);
-      if (damage > 0) {
+      const skill = useSkill(creature.skills[0], random);
+      const damage = skill.success
+        ? Math.min(creature.damage, updatedPlayer.health)
+        : 0;
+      if (skill.success && damage > 0) {
         updatedPlayer = {
           ...updatedPlayer,
           health: updatedPlayer.health - damage,
         };
-        attacks.push({ creatureName: creature.name, damage });
-        actions.push({ type: "attack", creatureName: creature.name, damage });
       }
+      attacks.push({ creatureName: creature.name, damage, skill });
+      actions.push({
+        type: "attack",
+        creatureName: creature.name,
+        damage,
+        skill,
+      });
     } else if (intent.type === "move") {
       actions.push({
         type: "move",
@@ -267,6 +282,7 @@ export function movePlayer(
   map: GameMap,
   direction: Direction,
   creatures: Creature[] = [],
+  random: RandomSource = Math.random,
 ): PlayerTurnResult {
   const nextPosition = {
     up: { x: player.x, y: player.y - 1 },
@@ -289,7 +305,12 @@ export function movePlayer(
       creature.x === nextPosition.x && creature.y === nextPosition.y,
   );
   if (targetCreature) {
-    return resolveCreatureCollision(player, creatures, targetCreature);
+    return resolveCreatureCollision(
+      player,
+      creatures,
+      targetCreature,
+      random,
+    );
   }
 
   if (blocksMovementOrVision(map.cells[nextPosition.x][nextPosition.y])) {
@@ -310,12 +331,22 @@ function resolveCreatureCollision(
   player: Player,
   creatures: Creature[],
   targetCreature: Creature,
+  random: RandomSource,
 ): PlayerTurnResult {
-  const damageToCreature = Math.min(
-    PLAYER_ATTACK_DAMAGE,
-    targetCreature.health,
-  );
-  const damageToPlayer = Math.min(targetCreature.damage, player.health);
+  const playerAttack = useSkill(player.skills[0], random);
+  const creatureCounterattack = useSkill(targetCreature.skills[0], random);
+  const progressedPlayer = playerAttack.success
+    ? awardPlayerExperience(
+        player,
+        EXPERIENCE_PER_SUCCESSFUL_SKILL,
+      )
+    : player;
+  const damageToCreature = playerAttack.success
+    ? Math.min(PLAYER_ATTACK_DAMAGE, targetCreature.health)
+    : 0;
+  const damageToPlayer = creatureCounterattack.success
+    ? Math.min(targetCreature.damage, progressedPlayer.health)
+    : 0;
   const attackedCreature = {
     ...targetCreature,
     health: targetCreature.health - damageToCreature,
@@ -330,7 +361,10 @@ function resolveCreatureCollision(
     .filter((creature) => creature.health > 0);
 
   return {
-    player: { ...player, health: player.health - damageToPlayer },
+    player: {
+      ...progressedPlayer,
+      health: progressedPlayer.health - damageToPlayer,
+    },
     creatures: updatedCreatures,
     attackedCreatureAI: attackedCreature.ai,
     combatDamage: {
@@ -338,6 +372,11 @@ function resolveCreatureCollision(
       damageToCreature,
       damageToPlayer,
       creatureDied: targetCreature.health <= damageToCreature,
+      playerAttack,
+      creatureCounterattack,
+      experienceGained: playerAttack.success
+        ? EXPERIENCE_PER_SUCCESSFUL_SKILL
+        : 0,
     },
   };
 }
@@ -366,6 +405,7 @@ export function createGameState(): GameState {
 export function advancePlayerTurn(
   game: GameState,
   action: TurnAction | null,
+  random: RandomSource = Math.random,
 ): GameTransition {
   let turnState = game;
   let actionTimeSeconds = 0;
@@ -405,7 +445,13 @@ export function advancePlayerTurn(
       ? action
       : null;
   const result = direction
-    ? movePlayer(location.player, location.map, direction, location.creatures)
+    ? movePlayer(
+        location.player,
+        location.map,
+        direction,
+        location.creatures,
+        random,
+      )
     : { player: location.player, creatures: location.creatures };
 
   if (result.combatDamage) {
@@ -422,12 +468,15 @@ export function advancePlayerTurn(
     result,
     turnState.inventory,
     actionTimeSeconds,
+    [],
+    random,
   );
 }
 
 export function advanceInventoryUse(
   game: GameState,
   key: string,
+  random: RandomSource = Math.random,
 ): GameTransition {
   const turn = game.turn + 1;
   const location = game.maps[game.currentMapId];
@@ -451,6 +500,7 @@ export function advanceInventoryUse(
     result.inventory,
     ACTION_TIME_SECONDS.useInventoryItem,
     result.events,
+    random,
   );
 }
 
@@ -508,6 +558,7 @@ function completePlayerTurn(
   inventory: BaseItem[],
   actionTimeSeconds: number,
   initialEvents: readonly GameEvent[] = [],
+  random: RandomSource = Math.random,
 ): GameTransition {
   const location = turnState.maps[turnState.currentMapId];
   const pickup = pickUpItemsAtPosition(
@@ -519,7 +570,7 @@ function completePlayerTurn(
     location.map,
     playerTurn.player,
     playerTurn.creatures,
-    Math.random,
+    random,
     playerTurn.attackedCreatureAI,
   );
 
@@ -578,16 +629,36 @@ function completePlayerTurn(
       damageToCreature,
       damageToPlayer,
       creatureDied,
+      playerAttack,
+      creatureCounterattack,
+      experienceGained,
     } = playerTurn.combatDamage;
     events.push({
       type: "player-attacked-creature",
       creatureName,
       damageToCreature,
       damageToPlayer,
+      playerAttack,
+      creatureCounterattack,
+      experienceGained,
       turn,
     });
     if (creatureDied) {
       events.push({ type: "creature-died", creatureName, turn });
+    }
+    for (
+      let level = location.player.level + 1;
+      level <= playerTurn.player.level;
+      level += 1
+    ) {
+      events.push({
+        type: "player-leveled-up",
+        level,
+        maxHealth:
+          location.player.maxHealth +
+          (level - location.player.level) * PLAYER_HEALTH_PER_LEVEL,
+        turn,
+      });
     }
   }
   for (const action of creatureTurn.actions) {
@@ -604,6 +675,7 @@ function completePlayerTurn(
         type: "creature-attacked-player",
         creatureName: action.creatureName,
         damage: action.damage,
+        skill: action.skill,
         turn,
       });
     }
@@ -674,7 +746,13 @@ function enterCave(game: GameState): GameState | null {
       0,
       forest.id,
       { x: forest.player.x, y: forest.player.y },
+      forest.player,
     );
+  } else {
+    maps[caveId] = {
+      ...maps[caveId],
+      player: copyPlayerProgression(forest.player, maps[caveId].player),
+    };
   }
   return {
     ...game,
@@ -717,7 +795,13 @@ function descendCave(game: GameState): GameState | null {
       nextDepth,
       current.id,
       { x: current.player.x, y: current.player.y },
+      current.player,
     );
+  } else {
+    maps[nextId] = {
+      ...maps[nextId],
+      player: copyPlayerProgression(current.player, maps[nextId].player),
+    };
   }
   return {
     ...game,
@@ -748,7 +832,7 @@ function ascendMap(game: GameState): GameState | null {
       [parent.id]: {
         ...parent,
         player: {
-          ...parent.player,
+          ...copyPlayerProgression(current.player, parent.player),
           ...current.returnPosition,
         },
       },
@@ -762,13 +846,14 @@ function createCaveMapState(
   depth: number,
   parentMapId: string,
   returnPosition: { x: number; y: number },
+  sourcePlayer: Player,
 ): GameMapState {
   const caveLevel = createCaveLevel();
   return {
     id,
     map: caveLevel.map,
     player: {
-      ...createPlayer(caveLevel.map),
+      ...sourcePlayer,
       ...caveLevel.start,
     },
     creatures: [],
@@ -783,4 +868,27 @@ function createCaveMapState(
 
 function getCaveMapId(caveEntranceId: string, depth: number): string {
   return `cave:${caveEntranceId}:${depth}`;
+}
+
+function copyPlayerProgression(source: Player, target: Player): Player {
+  return {
+    ...target,
+    health: source.health,
+    maxHealth: source.maxHealth,
+    level: source.level,
+    experience: source.experience,
+    skills: source.skills,
+  };
+}
+
+export function useSkill(
+  skill: Skill,
+  random: RandomSource = Math.random,
+): SkillUseResult {
+  const roll = rollD20(random);
+  return {
+    skillName: skill.name,
+    roll,
+    success: roll > SKILL_SUCCESS_THRESHOLD,
+  };
 }

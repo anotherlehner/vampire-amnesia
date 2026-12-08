@@ -50,6 +50,13 @@ export interface Player {
   glyph: "@";
   health: number;
   maxHealth: number;
+  level: number;
+  experience: number;
+  skills: Skill[];
+}
+
+export interface Skill {
+  name: string;
 }
 
 export interface BaseItem {
@@ -82,6 +89,8 @@ export interface Creature {
   health: number;
   maxHealth: number;
   damage: number;
+  level: number;
+  skills: Skill[];
   ai: CreatureAIState;
 }
 
@@ -98,6 +107,15 @@ export interface CombatDamage {
   damageToCreature: number;
   damageToPlayer: number;
   creatureDied: boolean;
+  playerAttack: SkillUseResult;
+  creatureCounterattack: SkillUseResult;
+  experienceGained: number;
+}
+
+export interface SkillUseResult {
+  skillName: string;
+  roll: number;
+  success: boolean;
 }
 
 export interface PlayerTurnResult {
@@ -116,7 +134,11 @@ export interface GamePosition {
 export interface CreatureTurnResult {
   player: Player;
   creatures: Creature[];
-  attacks: Array<{ creatureName: string; damage: number }>;
+  attacks: Array<{
+    creatureName: string;
+    damage: number;
+    skill: SkillUseResult;
+  }>;
   actions: Array<
     | {
         type: "move";
@@ -124,7 +146,12 @@ export interface CreatureTurnResult {
         from: GamePosition;
         to: GamePosition;
       }
-    | { type: "attack"; creatureName: string; damage: number }
+    | {
+        type: "attack";
+        creatureName: string;
+        damage: number;
+        skill: SkillUseResult;
+      }
   >;
 }
 
@@ -163,6 +190,9 @@ export type GameEvent =
       creatureName: string;
       damageToCreature: number;
       damageToPlayer: number;
+      playerAttack: SkillUseResult;
+      creatureCounterattack: SkillUseResult;
+      experienceGained: number;
       turn: number;
     }>
   | Readonly<{
@@ -174,6 +204,13 @@ export type GameEvent =
       type: "creature-attacked-player";
       creatureName: string;
       damage: number;
+      skill: SkillUseResult;
+      turn: number;
+    }>
+  | Readonly<{
+      type: "player-leveled-up";
+      level: number;
+      maxHealth: number;
       turn: number;
     }>
   | Readonly<{

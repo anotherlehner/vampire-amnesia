@@ -47,6 +47,9 @@ function createState(): GameMapState {
       glyph: "@",
       health: 30,
       maxHealth: 30,
+      level: 1,
+      experience: 0,
+      skills: [{ name: "player-skill" }],
     },
     creatures: [],
     groundItems: [],
@@ -83,7 +86,10 @@ describe("developer terminal commands", () => {
   y: 1,
   glyph: "@",
   health: 30,
-  maxHealth: 30
+  maxHealth: 30,
+  level: 1,
+  experience: 0,
+  skills: Array(1)
 }`);
   });
 

@@ -1,6 +1,9 @@
 import {
   CAVE_ENTRANCE,
   CREATURE_TYPES,
+  PLAYER_SKILL_NAME,
+  PLAYER_START_HEALTH,
+  PLAYER_START_LEVEL,
   ROCK,
   STAIRS_DOWN,
   STAIRS_UP,
@@ -20,8 +23,11 @@ export function createPlayer(map: GameMap): Player {
     x: Math.floor(map.width / 2),
     y: Math.floor(map.height / 2),
     glyph: "@",
-    health: 30,
-    maxHealth: 30,
+    health: PLAYER_START_HEALTH,
+    maxHealth: PLAYER_START_HEALTH,
+    level: PLAYER_START_LEVEL,
+    experience: 0,
+    skills: [{ name: PLAYER_SKILL_NAME }],
   };
 }
 
@@ -102,12 +108,20 @@ export function createCreatures(
       cellIndex += 1;
       const { x, y } = position;
       occupiedCells.add(positionKey(x, y));
-      const { aiType, ...creature } = type;
+      const { aiType, baseHealth, skillName, ...creature } = type;
+      const level = Math.max(
+        1,
+        player.level + Math.floor(random() * 3) - 1,
+      );
+      const maxHealth = baseHealth * level;
       creatures.push({
         ...creature,
         x,
         y,
-        health: type.maxHealth,
+        level,
+        health: maxHealth,
+        maxHealth,
+        skills: [{ name: skillName }],
         ai: {
           type: aiType,
           originX: x,

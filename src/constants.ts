@@ -18,6 +18,13 @@ export const ROCK = 9;
 export const CELLULAR_CREATURES_PER_TYPE = 10;
 export const PLAYER_ATTACK_DAMAGE = 5;
 export const DEFAULT_CAVE_ENTRANCE_COUNT = 20;
+export const PLAYER_START_LEVEL = 1;
+export const PLAYER_START_HEALTH = 20;
+export const PLAYER_HEALTH_PER_LEVEL = 5;
+export const BASE_EXPERIENCE_THRESHOLD = 10;
+export const EXPERIENCE_PER_SUCCESSFUL_SKILL = 5;
+export const SKILL_SUCCESS_THRESHOLD = 5;
+export const PLAYER_SKILL_NAME = "player-skill";
 
 export const GAME_START_TIME_SECONDS = 20 * 60 * 60;
 export const SECONDS_PER_DAY = 24 * 60 * 60;
@@ -182,29 +189,33 @@ export const CREATURE_TYPES = [
   {
     glyph: "m",
     name: "Monkey",
-    maxHealth: 15,
+    baseHealth: 15,
     damage: 4,
     aiType: "monkey",
+    skillName: "monkey-skill",
   },
   {
     glyph: "A",
     name: "Ape",
-    maxHealth: 30,
+    baseHealth: 30,
     damage: 6,
     aiType: "ape",
+    skillName: "ape-skill",
   },
   {
     glyph: "G",
     name: "Gargoyle",
-    maxHealth: 10,
+    baseHealth: 10,
     damage: 6,
     aiType: "gargoyle",
+    skillName: "gargoyle-skill",
   },
   {
     glyph: "t",
     name: "Tortoise",
-    maxHealth: 30,
+    baseHealth: 30,
     damage: 1,
     aiType: "tortoise",
+    skillName: "tortoise-skill",
   },
 ] as const;

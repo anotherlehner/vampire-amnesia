@@ -34,6 +34,17 @@ describe("MessageLog", () => {
       creatureName: "Monkey",
       damageToCreature: 5,
       damageToPlayer: 4,
+      playerAttack: {
+        skillName: "player-skill",
+        roll: 20,
+        success: true,
+      },
+      creatureCounterattack: {
+        skillName: "monkey-skill",
+        roll: 20,
+        success: true,
+      },
+      experienceGained: 5,
       turn: 2,
     });
     logGameEvent(log, {
@@ -47,7 +58,10 @@ describe("MessageLog", () => {
     expect(log.getVisibleMessages(12, 4)).toEqual([]);
     expect(messages.map(({ text, kind }) => [text, kind])).toEqual([
       ["The Monkey dies", "combat"],
-      ["You take 4 damage, Monkey takes 5 damage", "combat"],
+      [
+        "Your player-skill deals 5 damage to Monkey; its monkey-skill deals 4 damage; +5 XP",
+        "combat",
+      ],
       ["Picked up health potion", undefined],
     ]);
   });
@@ -74,6 +88,39 @@ describe("MessageLog", () => {
     ).toEqual([
       "You sense the sun is setting",
       "You feel the sun is rising",
+    ]);
+  });
+
+  it("logs combat misses and level-ups", () => {
+    const log = new MessageLog();
+    logGameEvent(log, {
+      type: "player-attacked-creature",
+      creatureName: "Ape",
+      damageToCreature: 0,
+      damageToPlayer: 0,
+      playerAttack: {
+        skillName: "player-skill",
+        roll: 5,
+        success: false,
+      },
+      creatureCounterattack: {
+        skillName: "ape-skill",
+        roll: 5,
+        success: false,
+      },
+      experienceGained: 0,
+      turn: 3,
+    });
+    logGameEvent(log, {
+      type: "player-leveled-up",
+      level: 2,
+      maxHealth: 25,
+      turn: 3,
+    });
+
+    expect(log.getVisibleMessages(3, 2).map(({ text }) => text)).toEqual([
+      "Level up! You are level 2 with 25 maximum HP",
+      "Your player-skill misses Ape; its ape-skill misses",
     ]);
   });
 

@@ -39,6 +39,8 @@ function createCreature(
     health: 20,
     maxHealth: 20,
     damage: type === "tortoise" ? 1 : 6,
+    level: 1,
+    skills: [{ name: `${type}-skill` }],
     ai: {
       type,
       originX: options.originX ?? x,
@@ -50,7 +52,16 @@ function createCreature(
 }
 
 function createPlayer(x: number, y: number): Player {
-  return { x, y, glyph: "@", health: 30, maxHealth: 30 };
+  return {
+    x,
+    y,
+    glyph: "@",
+    health: 30,
+    maxHealth: 30,
+    level: 1,
+    experience: 0,
+    skills: [{ name: "player-skill" }],
+  };
 }
 
 describe("creature AI", () => {
@@ -72,7 +83,11 @@ describe("creature AI", () => {
     );
     expect(attackTurn.player.health).toBe(24);
     expect(attackTurn.attacks).toEqual([
-      { creatureName: "ape", damage: 6 },
+      {
+        creatureName: "ape",
+        damage: 6,
+        skill: { skillName: "ape-skill", roll: 16, success: true },
+      },
     ]);
 
     const peacefulApe = createCreature("ape", 5, 5);
@@ -210,18 +225,31 @@ describe("creature AI", () => {
     const map = createMap();
     const player = createPlayer(6, 5);
     const monkey = createCreature("monkey", 5, 5, { provoked: true });
-    const monkeyTurn = takeCreatureTurns(map, player, [monkey], () => 0);
+    const monkeyTurn = takeCreatureTurns(map, player, [monkey], () => 0.99);
     expect(monkeyTurn.player.health).toBe(24);
     expect(monkeyTurn.attacks).toEqual([
-      { creatureName: "monkey", damage: 6 },
+      {
+        creatureName: "monkey",
+        damage: 6,
+        skill: { skillName: "monkey-skill", roll: 20, success: true },
+      },
     ]);
 
     const tortoise = createCreature("tortoise", 5, 5, { provoked: true });
-    const tortoiseTurn = takeCreatureTurns(map, player, [tortoise], () => 0.99);
+    const tortoiseTurn = takeCreatureTurns(
+      map,
+      player,
+      [tortoise],
+      () => 0.99,
+    );
     expect(tortoiseTurn.creatures[0]).toMatchObject({ x: 5, y: 5 });
     expect(tortoiseTurn.player.health).toBe(player.health - 1);
     expect(tortoiseTurn.attacks).toEqual([
-      { creatureName: "tortoise", damage: 1 },
+      {
+        creatureName: "tortoise",
+        damage: 1,
+        skill: { skillName: "tortoise-skill", roll: 20, success: true },
+      },
     ]);
   });
 
@@ -273,7 +301,7 @@ describe("creature AI", () => {
       map,
       createPlayer(6, 5),
       [gargoyle],
-      () => 0,
+      () => 0.99,
     );
     expect(attackTurn.player.health).toBe(24);
   });
@@ -302,10 +330,19 @@ describe("creature AI", () => {
 
     expect(creatures[0]).toMatchObject({ x: 6, y: 7 });
 
-    const attackTurn = takeCreatureTurns(map, player, creatures, () => 0);
+    const attackTurn = takeCreatureTurns(
+      map,
+      player,
+      creatures,
+      () => 0.99,
+    );
     expect(attackTurn.player.health).toBe(24);
     expect(attackTurn.attacks).toEqual([
-      { creatureName: "gargoyle", damage: 6 },
+      {
+        creatureName: "gargoyle",
+        damage: 6,
+        skill: { skillName: "gargoyle-skill", roll: 20, success: true },
+      },
     ]);
   });
 
@@ -313,7 +350,13 @@ describe("creature AI", () => {
     const map = createMap();
     const player = createPlayer(5, 5);
     const ape = createCreature("ape", 6, 5, { hostile: true });
-    const playerAttack = movePlayer(player, map, "right", [ape]);
+    const playerAttack = movePlayer(
+      player,
+      map,
+      "right",
+      [ape],
+      () => 0.99,
+    );
     const aiTurn = takeCreatureTurns(
       map,
       playerAttack.player,

@@ -7,7 +7,12 @@ import {
   movePlayer,
   pickUpItemsAtPosition,
   useInventoryItem,
+  useSkill,
 } from "../src/game";
+import {
+  awardPlayerExperience,
+  experienceRequiredForLevel,
+} from "../src/progression";
 import {
   createPlayer,
   createHealthPotion,
@@ -52,8 +57,11 @@ describe("createPlayer", () => {
       x: Math.floor(MAP_WIDTH / 2),
       y: Math.floor(MAP_HEIGHT / 2),
       glyph: "@",
-      health: 30,
-      maxHealth: 30,
+      health: 20,
+      maxHealth: 20,
+      level: 1,
+      experience: 0,
+      skills: [{ name: "player-skill" }],
     });
   });
 });
@@ -108,13 +116,13 @@ describe("items", () => {
     const result = useInventoryItem(player, inventory, "b", 7);
 
     expect(result).toMatchObject({
-      player: { health: 22 },
+      player: { health: 20 },
       inventory: expect.not.arrayContaining([potions[0]]),
       events: [
         {
           type: "item-used",
           itemName: "health potion",
-          healthRestored: 10,
+          healthRestored: 8,
           turn: 7,
         },
       ],
@@ -147,7 +155,7 @@ describe("items", () => {
         },
       ],
     });
-    expect(player.health).toBe(30);
+    expect(player.health).toBe(20);
     expect(inventory).toEqual([potion]);
     expect(useInventoryItem(result.player, result.inventory, "a", 4)).toBeNull();
   });
@@ -264,6 +272,30 @@ describe("createCreatures", () => {
     }
   });
 
+  it("scales creature levels and health around the player's level", () => {
+    const map = createTestMap();
+    const player = {
+      ...createPlayer(map),
+      level: 3,
+    };
+    const lower = createCreatures(map, player, 1, () => 0);
+    const equal = createCreatures(map, player, 1, () => 0.5);
+    const higher = createCreatures(map, player, 1, () => 0.99);
+
+    expect(lower.map(({ level }) => level)).toEqual([2, 2, 2, 2]);
+    expect(lower.map(({ maxHealth }) => maxHealth)).toEqual([
+      30, 60, 20, 60,
+    ]);
+    expect(equal.map(({ level }) => level)).toEqual([3, 3, 3, 3]);
+    expect(higher.map(({ level }) => level)).toEqual([4, 4, 4, 4]);
+    expect(lower.map(({ skills }) => skills[0].name)).toEqual([
+      "monkey-skill",
+      "ape-skill",
+      "gargoyle-skill",
+      "tortoise-skill",
+    ]);
+  });
+
   it("does not place a creature on the player's cell in a full tiny map", () => {
     const map: GameMap = {
       width: 5,
@@ -317,9 +349,108 @@ describe("createCreatures", () => {
 
     for (const creature of creatures) {
       const target = { ...creature, x: player.x + 1, y: player.y };
-      const result = movePlayer({ ...player }, map, "right", [target]);
+      const result = movePlayer(
+        { ...player },
+        map,
+        "right",
+        [target],
+        () => 0.99,
+      );
       expect(result.combatDamage?.damageToPlayer).toBe(creature.damage);
     }
+  });
+
+  describe("skills and progression", () => {
+    it("uses a strict greater-than-5 d20 success threshold", () => {
+      expect(useSkill({ name: "test-skill" }, () => 0.2)).toEqual({
+        skillName: "test-skill",
+        roll: 5,
+        success: false,
+      });
+      expect(useSkill({ name: "test-skill" }, () => 0.25)).toEqual({
+        skillName: "test-skill",
+        roll: 6,
+        success: true,
+      });
+    });
+
+    it("calculates target-level thresholds and carries XP across level-ups", () => {
+      const player = createPlayer(createTestMap());
+      const leveled = awardPlayerExperience(player, 55);
+
+      expect(experienceRequiredForLevel(2)).toBe(20);
+      expect(experienceRequiredForLevel(3)).toBe(30);
+      expect(leveled).toMatchObject({
+        level: 3,
+        experience: 5,
+        health: 30,
+        maxHealth: 30,
+      });
+      expect(player).toMatchObject({
+        level: 1,
+        experience: 0,
+        health: 20,
+        maxHealth: 20,
+      });
+    });
+
+    it("does not deal damage or award XP when both combat skills fail", () => {
+      const map = createTestMap();
+      const player = createPlayer(map);
+      const creature = createCreatures(map, player, 1, () => 0)[0];
+      const target = { ...creature, x: player.x + 1, y: player.y };
+      const result = movePlayer(
+        player,
+        map,
+        "right",
+        [target],
+        () => 0.2,
+      );
+
+      expect(result.player).toMatchObject({ health: 20, experience: 0 });
+      expect(result.creatures[0]).toMatchObject({ health: creature.health });
+      expect(result.combatDamage).toMatchObject({
+        damageToCreature: 0,
+        damageToPlayer: 0,
+        experienceGained: 0,
+        playerAttack: { roll: 5, success: false },
+        creatureCounterattack: { roll: 5, success: false },
+      });
+    });
+
+    it("emits level-up events in level order after a successful skill", () => {
+      const game = createGameState();
+      const location = game.maps[game.currentMapId];
+      const player = {
+        ...location.player,
+        experience: 15,
+      };
+      location.player = player;
+      const creature = {
+        ...location.creatures[0],
+        x: player.x + 1,
+        y: player.y,
+      };
+      location.creatures = [creature];
+      const randomValues = [0.99, 0];
+      const transition = advancePlayerTurn(
+        game,
+        "right",
+        () => randomValues.shift() ?? 0,
+      );
+      const eventTypes = transition.events.map(({ type }) => type);
+
+      expect(transition.game.maps.forest.player).toMatchObject({
+        level: 2,
+        experience: 0,
+        health: 25,
+        maxHealth: 25,
+      });
+      expect(eventTypes.indexOf("player-attacked-creature"))
+        .toBeLessThan(eventTypes.indexOf("player-leveled-up"));
+      expect(eventTypes.indexOf("player-leveled-up"))
+        .toBeLessThan(eventTypes.indexOf("turn-advanced"));
+    });
   });
 
   it("does not reduce player health below zero during a creature attack", () => {
@@ -329,7 +460,9 @@ describe("createCreatures", () => {
     const creature = createCreatures(map, player, 1, () => 0)[1];
     const target = { ...creature, x: player.x + 1, y: player.y };
 
-    expect(movePlayer(player, map, "right", [target]).player.health).toBe(0);
+    expect(
+      movePlayer(player, map, "right", [target], () => 0.99).player.health,
+    ).toBe(0);
   });
 });
 
@@ -384,8 +517,11 @@ describe("movePlayer", () => {
       x: Math.floor(MAP_WIDTH / 2),
       y: Math.floor(MAP_HEIGHT / 2),
       glyph: "@",
-      health: 30,
-      maxHealth: 30,
+      health: 20,
+      maxHealth: 20,
+      level: 1,
+      experience: 0,
+      skills: [{ name: "player-skill" }],
     });
   });
 
@@ -397,6 +533,9 @@ describe("movePlayer", () => {
       glyph: "@" as const,
       health: 30,
       maxHealth: 30,
+      level: 1,
+      experience: 0,
+      skills: [{ name: "player-skill" }],
     };
 
     const left = movePlayer(player, map, "left");
@@ -436,6 +575,8 @@ describe("movePlayer", () => {
       health: 10,
       maxHealth: 15,
       damage: 4,
+      level: 1,
+      skills: [{ name: "monkey-skill" }],
       ai: {
         type: "monkey" as const,
         originX: player.x + 1,
@@ -444,8 +585,18 @@ describe("movePlayer", () => {
       },
     };
 
-    const firstHit = movePlayer(player, map, "right", [monkey]);
-    expect(firstHit.player).toMatchObject({ x: player.x, health: 26 });
+    const firstHit = movePlayer(
+      player,
+      map,
+      "right",
+      [monkey],
+      () => 0.99,
+    );
+    expect(firstHit.player).toMatchObject({
+      x: player.x,
+      health: 16,
+      experience: 5,
+    });
     expect(firstHit.creatures).toEqual([
       {
         ...monkey,
@@ -459,6 +610,17 @@ describe("movePlayer", () => {
       damageToCreature: 5,
       damageToPlayer: 4,
       creatureDied: false,
+      playerAttack: {
+        skillName: "player-skill",
+        roll: 20,
+        success: true,
+      },
+      creatureCounterattack: {
+        skillName: "monkey-skill",
+        roll: 20,
+        success: true,
+      },
+      experienceGained: 5,
     });
 
     const secondHit = movePlayer(
@@ -466,14 +628,26 @@ describe("movePlayer", () => {
       map,
       "right",
       firstHit.creatures,
+      () => 0.99,
     );
-    expect(secondHit.player.health).toBe(22);
+    expect(secondHit.player.health).toBe(12);
     expect(secondHit.creatures).toEqual([]);
     expect(secondHit.combatDamage).toEqual({
       creatureName: "Monkey",
       damageToCreature: 5,
       damageToPlayer: 4,
       creatureDied: true,
+      playerAttack: {
+        skillName: "player-skill",
+        roll: 20,
+        success: true,
+      },
+      creatureCounterattack: {
+        skillName: "monkey-skill",
+        roll: 20,
+        success: true,
+      },
+      experienceGained: 5,
     });
   });
 
@@ -488,6 +662,8 @@ describe("movePlayer", () => {
       health: 15,
       maxHealth: 15,
       damage: 4,
+      level: 1,
+      skills: [{ name: "monkey-skill" }],
       ai: {
         type: "monkey" as const,
         originX: player.x + 1,
@@ -497,9 +673,15 @@ describe("movePlayer", () => {
     };
     map.cells[monkey.x][monkey.y] = TREE;
 
-    const result = movePlayer(player, map, "right", [monkey]);
+    const result = movePlayer(
+      player,
+      map,
+      "right",
+      [monkey],
+      () => 0.99,
+    );
 
-    expect(result.player).toMatchObject({ x: player.x, health: 26 });
+    expect(result.player).toMatchObject({ x: player.x, health: 16 });
     expect(result.creatures[0]).toMatchObject({
       health: 10,
       ai: { hostile: true, provoked: true },
@@ -514,6 +696,9 @@ describe("movePlayer", () => {
       glyph: "@" as const,
       health: 30,
       maxHealth: 30,
+      level: 1,
+      experience: 0,
+      skills: [{ name: "player-skill" }],
     };
 
     expect(movePlayer(player, map, "right").player).toBe(player);

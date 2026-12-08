@@ -271,7 +271,7 @@ describe("normalized action handling", () => {
       createHealthPotion(1, 1),
       createMushroom(2, 2),
     ];
-    session.game!.maps[session.game!.currentMapId].player.health = 20;
+    session.game!.maps[session.game!.currentMapId].player.health = 10;
 
     expect(handleInputAction(session, "inventory")).toBe(true);
     expect(session.inventoryOpen).toBe(true);
@@ -294,7 +294,7 @@ describe("normalized action handling", () => {
     expect(session.game!.inventory).toHaveLength(1);
     expect(
       session.game!.maps[session.game!.currentMapId].player.health,
-    ).toBe(30);
+    ).toBe(20);
   });
 
   it("routes look and controller restart actions through the shared handler", () => {

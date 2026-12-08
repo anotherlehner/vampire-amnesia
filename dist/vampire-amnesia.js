@@ -19,6 +19,13 @@
   var CELLULAR_CREATURES_PER_TYPE = 10;
   var PLAYER_ATTACK_DAMAGE = 5;
   var DEFAULT_CAVE_ENTRANCE_COUNT = 20;
+  var PLAYER_START_LEVEL = 1;
+  var PLAYER_START_HEALTH = 20;
+  var PLAYER_HEALTH_PER_LEVEL = 5;
+  var BASE_EXPERIENCE_THRESHOLD = 10;
+  var EXPERIENCE_PER_SUCCESSFUL_SKILL = 5;
+  var SKILL_SUCCESS_THRESHOLD = 5;
+  var PLAYER_SKILL_NAME = "player-skill";
   var GAME_START_TIME_SECONDS = 20 * 60 * 60;
   var SECONDS_PER_DAY = 24 * 60 * 60;
   var DAY_START_HOUR = 6;
@@ -141,30 +148,34 @@
     {
       glyph: "m",
       name: "Monkey",
-      maxHealth: 15,
+      baseHealth: 15,
       damage: 4,
-      aiType: "monkey"
+      aiType: "monkey",
+      skillName: "monkey-skill"
     },
     {
       glyph: "A",
       name: "Ape",
-      maxHealth: 30,
+      baseHealth: 30,
       damage: 6,
-      aiType: "ape"
+      aiType: "ape",
+      skillName: "ape-skill"
     },
     {
       glyph: "G",
       name: "Gargoyle",
-      maxHealth: 10,
+      baseHealth: 10,
       damage: 6,
-      aiType: "gargoyle"
+      aiType: "gargoyle",
+      skillName: "gargoyle-skill"
     },
     {
       glyph: "t",
       name: "Tortoise",
-      maxHealth: 30,
+      baseHealth: 30,
       damage: 1,
-      aiType: "tortoise"
+      aiType: "tortoise",
+      skillName: "tortoise-skill"
     }
   ];
 
@@ -565,14 +576,30 @@ ${entries.join(",\n")}
     return Math.abs(firstX - secondX) + Math.abs(firstY - secondY);
   }
 
+  // src/dice.ts
+  function rollDie(sides, random = Math.random) {
+    if (!Number.isInteger(sides) || sides <= 0) {
+      throw new RangeError("Die sides must be a positive integer.");
+    }
+    const value = random();
+    if (!Number.isFinite(value) || value < 0 || value >= 1) {
+      throw new RangeError("Random source must return a number from 0 up to 1.");
+    }
+    return Math.floor(value * sides) + 1;
+  }
+  var rollD20 = (random = Math.random) => rollDie(20, random);
+
   // src/factory.ts
   function createPlayer(map) {
     return {
       x: Math.floor(map.width / 2),
       y: Math.floor(map.height / 2),
       glyph: "@",
-      health: 30,
-      maxHealth: 30
+      health: PLAYER_START_HEALTH,
+      maxHealth: PLAYER_START_HEALTH,
+      level: PLAYER_START_LEVEL,
+      experience: 0,
+      skills: [{ name: PLAYER_SKILL_NAME }]
     };
   }
   function createMushroom(x, y) {
@@ -630,12 +657,20 @@ ${entries.join(",\n")}
         cellIndex += 1;
         const { x, y } = position;
         occupiedCells.add(positionKey(x, y));
-        const { aiType, ...creature } = type;
+        const { aiType, baseHealth, skillName, ...creature } = type;
+        const level = Math.max(
+          1,
+          player.level + Math.floor(random() * 3) - 1
+        );
+        const maxHealth = baseHealth * level;
         creatures.push({
           ...creature,
           x,
           y,
-          health: type.maxHealth,
+          level,
+          health: maxHealth,
+          maxHealth,
+          skills: [{ name: skillName }],
           ai: {
             type: aiType,
             originX: x,
@@ -4492,6 +4527,36 @@ void main() {
     }
   }
 
+  // src/progression.ts
+  function experienceRequiredForLevel(targetLevel) {
+    if (!Number.isInteger(targetLevel) || targetLevel < 2) {
+      throw new RangeError("Target level must be an integer of at least 2.");
+    }
+    return targetLevel * BASE_EXPERIENCE_THRESHOLD;
+  }
+  function awardPlayerExperience(player, experience) {
+    if (!Number.isInteger(experience) || experience < 0) {
+      throw new RangeError("Experience must be a non-negative integer.");
+    }
+    if (experience === 0) {
+      return player;
+    }
+    let level = player.level;
+    let remainingExperience = player.experience + experience;
+    while (remainingExperience >= experienceRequiredForLevel(level + 1)) {
+      remainingExperience -= experienceRequiredForLevel(level + 1);
+      level += 1;
+    }
+    const levelsGained = level - player.level;
+    return {
+      ...player,
+      level,
+      experience: remainingExperience,
+      health: player.health + levelsGained * PLAYER_HEALTH_PER_LEVEL,
+      maxHealth: player.maxHealth + levelsGained * PLAYER_HEALTH_PER_LEVEL
+    };
+  }
+
   // src/game.ts
   function takeCreatureTurns(map, player, creatures, random = Math.random, skipCreatureAI) {
     let updatedPlayer = player;
@@ -4533,15 +4598,21 @@ void main() {
       };
       const intent = chooseCreatureIntent(context);
       if (intent.type === "attack") {
-        const damage = Math.min(creature.damage, updatedPlayer.health);
-        if (damage > 0) {
+        const skill = useSkill(creature.skills[0], random);
+        const damage = skill.success ? Math.min(creature.damage, updatedPlayer.health) : 0;
+        if (skill.success && damage > 0) {
           updatedPlayer = {
             ...updatedPlayer,
             health: updatedPlayer.health - damage
           };
-          attacks.push({ creatureName: creature.name, damage });
-          actions.push({ type: "attack", creatureName: creature.name, damage });
         }
+        attacks.push({ creatureName: creature.name, damage, skill });
+        actions.push({
+          type: "attack",
+          creatureName: creature.name,
+          damage,
+          skill
+        });
       } else if (intent.type === "move") {
         actions.push({
           type: "move",
@@ -4645,7 +4716,7 @@ void main() {
       )
     };
   }
-  function movePlayer(player, map, direction, creatures = []) {
+  function movePlayer(player, map, direction, creatures = [], random = Math.random) {
     const nextPosition = {
       up: { x: player.x, y: player.y - 1 },
       down: { x: player.x, y: player.y + 1 },
@@ -4659,7 +4730,12 @@ void main() {
       (creature) => creature.x === nextPosition.x && creature.y === nextPosition.y
     );
     if (targetCreature) {
-      return resolveCreatureCollision(player, creatures, targetCreature);
+      return resolveCreatureCollision(
+        player,
+        creatures,
+        targetCreature,
+        random
+      );
     }
     if (blocksMovementOrVision(map.cells[nextPosition.x][nextPosition.y])) {
       return {
@@ -4673,12 +4749,15 @@ void main() {
       creatures
     };
   }
-  function resolveCreatureCollision(player, creatures, targetCreature) {
-    const damageToCreature = Math.min(
-      PLAYER_ATTACK_DAMAGE,
-      targetCreature.health
-    );
-    const damageToPlayer = Math.min(targetCreature.damage, player.health);
+  function resolveCreatureCollision(player, creatures, targetCreature, random) {
+    const playerAttack = useSkill(player.skills[0], random);
+    const creatureCounterattack = useSkill(targetCreature.skills[0], random);
+    const progressedPlayer = playerAttack.success ? awardPlayerExperience(
+      player,
+      EXPERIENCE_PER_SUCCESSFUL_SKILL
+    ) : player;
+    const damageToCreature = playerAttack.success ? Math.min(PLAYER_ATTACK_DAMAGE, targetCreature.health) : 0;
+    const damageToPlayer = creatureCounterattack.success ? Math.min(targetCreature.damage, progressedPlayer.health) : 0;
     const attackedCreature = {
       ...targetCreature,
       health: targetCreature.health - damageToCreature,
@@ -4688,14 +4767,20 @@ void main() {
       (creature) => creature === targetCreature ? attackedCreature : creature
     ).filter((creature) => creature.health > 0);
     return {
-      player: { ...player, health: player.health - damageToPlayer },
+      player: {
+        ...progressedPlayer,
+        health: progressedPlayer.health - damageToPlayer
+      },
       creatures: updatedCreatures,
       attackedCreatureAI: attackedCreature.ai,
       combatDamage: {
         creatureName: targetCreature.name,
         damageToCreature,
         damageToPlayer,
-        creatureDied: targetCreature.health <= damageToCreature
+        creatureDied: targetCreature.health <= damageToCreature,
+        playerAttack,
+        creatureCounterattack,
+        experienceGained: playerAttack.success ? EXPERIENCE_PER_SUCCESSFUL_SKILL : 0
       }
     };
   }
@@ -4719,7 +4804,7 @@ void main() {
       gameTimeSeconds: GAME_START_TIME_SECONDS
     };
   }
-  function advancePlayerTurn(game, action) {
+  function advancePlayerTurn(game, action, random = Math.random) {
     let turnState = game;
     let actionTimeSeconds = 0;
     if (action === "contextual") {
@@ -4747,7 +4832,13 @@ void main() {
     }
     const location = turnState.maps[turnState.currentMapId];
     const direction = action === "up" || action === "down" || action === "left" || action === "right" ? action : null;
-    const result = direction ? movePlayer(location.player, location.map, direction, location.creatures) : { player: location.player, creatures: location.creatures };
+    const result = direction ? movePlayer(
+      location.player,
+      location.map,
+      direction,
+      location.creatures,
+      random
+    ) : { player: location.player, creatures: location.creatures };
     if (result.combatDamage) {
       actionTimeSeconds = ACTION_TIME_SECONDS.combat;
     } else if (action === "wait" || action === null) {
@@ -4760,10 +4851,12 @@ void main() {
       turnState,
       result,
       turnState.inventory,
-      actionTimeSeconds
+      actionTimeSeconds,
+      [],
+      random
     );
   }
-  function advanceInventoryUse(game, key) {
+  function advanceInventoryUse(game, key, random = Math.random) {
     const turn = game.turn + 1;
     const location = game.maps[game.currentMapId];
     const result = useInventoryItem(
@@ -4784,7 +4877,8 @@ void main() {
       },
       result.inventory,
       ACTION_TIME_SECONDS.useInventoryItem,
-      result.events
+      result.events,
+      random
     );
   }
   function getSunTransitionEvents(previousTimeSeconds, nextTimeSeconds, turn) {
@@ -4814,7 +4908,7 @@ void main() {
     }
     return events;
   }
-  function completePlayerTurn(originalGame, turnState, playerTurn, inventory, actionTimeSeconds, initialEvents = []) {
+  function completePlayerTurn(originalGame, turnState, playerTurn, inventory, actionTimeSeconds, initialEvents = [], random = Math.random) {
     const location = turnState.maps[turnState.currentMapId];
     const pickup = pickUpItemsAtPosition(
       playerTurn.player,
@@ -4825,7 +4919,7 @@ void main() {
       location.map,
       playerTurn.player,
       playerTurn.creatures,
-      Math.random,
+      random,
       playerTurn.attackedCreatureAI
     );
     const nextGame = {
@@ -4875,17 +4969,31 @@ void main() {
         creatureName,
         damageToCreature,
         damageToPlayer,
-        creatureDied
+        creatureDied,
+        playerAttack,
+        creatureCounterattack,
+        experienceGained
       } = playerTurn.combatDamage;
       events.push({
         type: "player-attacked-creature",
         creatureName,
         damageToCreature,
         damageToPlayer,
+        playerAttack,
+        creatureCounterattack,
+        experienceGained,
         turn
       });
       if (creatureDied) {
         events.push({ type: "creature-died", creatureName, turn });
+      }
+      for (let level = location.player.level + 1; level <= playerTurn.player.level; level += 1) {
+        events.push({
+          type: "player-leveled-up",
+          level,
+          maxHealth: location.player.maxHealth + (level - location.player.level) * PLAYER_HEALTH_PER_LEVEL,
+          turn
+        });
       }
     }
     for (const action of creatureTurn.actions) {
@@ -4902,6 +5010,7 @@ void main() {
           type: "creature-attacked-player",
           creatureName: action.creatureName,
           damage: action.damage,
+          skill: action.skill,
           turn
         });
       }
@@ -4938,8 +5047,14 @@ void main() {
         entrance.id,
         0,
         forest.id,
-        { x: forest.player.x, y: forest.player.y }
+        { x: forest.player.x, y: forest.player.y },
+        forest.player
       );
+    } else {
+      maps[caveId] = {
+        ...maps[caveId],
+        player: copyPlayerProgression(forest.player, maps[caveId].player)
+      };
     }
     return {
       ...game,
@@ -4976,8 +5091,14 @@ void main() {
         current.caveEntranceId,
         nextDepth,
         current.id,
-        { x: current.player.x, y: current.player.y }
+        { x: current.player.x, y: current.player.y },
+        current.player
       );
+    } else {
+      maps[nextId] = {
+        ...maps[nextId],
+        player: copyPlayerProgression(current.player, maps[nextId].player)
+      };
     }
     return {
       ...game,
@@ -5007,20 +5128,20 @@ void main() {
         [parent.id]: {
           ...parent,
           player: {
-            ...parent.player,
+            ...copyPlayerProgression(current.player, parent.player),
             ...current.returnPosition
           }
         }
       }
     };
   }
-  function createCaveMapState(id, caveEntranceId, depth, parentMapId, returnPosition) {
+  function createCaveMapState(id, caveEntranceId, depth, parentMapId, returnPosition, sourcePlayer) {
     const caveLevel = createCaveLevel();
     return {
       id,
       map: caveLevel.map,
       player: {
-        ...createPlayer(caveLevel.map),
+        ...sourcePlayer,
         ...caveLevel.start
       },
       creatures: [],
@@ -5034,6 +5155,24 @@ void main() {
   }
   function getCaveMapId(caveEntranceId, depth) {
     return `cave:${caveEntranceId}:${depth}`;
+  }
+  function copyPlayerProgression(source, target) {
+    return {
+      ...target,
+      health: source.health,
+      maxHealth: source.maxHealth,
+      level: source.level,
+      experience: source.experience,
+      skills: source.skills
+    };
+  }
+  function useSkill(skill, random = Math.random) {
+    const roll = rollD20(random);
+    return {
+      skillName: skill.name,
+      roll,
+      success: roll > SKILL_SUCCESS_THRESHOLD
+    };
   }
 
   // src/messageLog.ts
@@ -5068,20 +5207,31 @@ void main() {
         log.add(`Picked up ${event.itemName}`, event.turn);
         break;
       case "player-attacked-creature":
-        log.add(
-          `You take ${event.damageToPlayer} damage, ${event.creatureName} takes ${event.damageToCreature} damage`,
-          event.turn,
-          "combat"
-        );
+        {
+          const playerOutcome = event.playerAttack.success ? `${event.playerAttack.skillName} deals ${event.damageToCreature} damage to ${event.creatureName}` : `${event.playerAttack.skillName} misses ${event.creatureName}`;
+          const creatureOutcome = event.creatureCounterattack.success ? `${event.creatureCounterattack.skillName} deals ${event.damageToPlayer} damage` : `${event.creatureCounterattack.skillName} misses`;
+          const experience = event.experienceGained > 0 ? `; +${event.experienceGained} XP` : "";
+          log.add(
+            `Your ${playerOutcome}; its ${creatureOutcome}${experience}`,
+            event.turn,
+            "combat"
+          );
+        }
         break;
       case "creature-died":
         log.add(`The ${event.creatureName} dies`, event.turn, "combat");
         break;
       case "creature-attacked-player":
         log.add(
-          `The ${event.creatureName} attacks you for ${event.damage} damage`,
+          event.skill.success ? `The ${event.creatureName}'s ${event.skill.skillName} deals ${event.damage} damage` : `The ${event.creatureName}'s ${event.skill.skillName} misses`,
           event.turn,
           "combat"
+        );
+        break;
+      case "player-leveled-up":
+        log.add(
+          `Level up! You are level ${event.level} with ${event.maxHealth} maximum HP`,
+          event.turn
         );
         break;
       case "item-used":
@@ -5128,7 +5278,7 @@ void main() {
   }
 
   // src/buildInfo.ts
-  var BUILD_NUMBER = 6;
+  var BUILD_NUMBER = 8;
 
   // src/palette.ts
   var DAY_PALETTE = {
@@ -5881,7 +6031,8 @@ void main() {
   }
   function drawPlayerStatusBar(display, player, gameTimeSeconds, palette, currentTileName) {
     const clock = formatGameClock(gameTimeSeconds);
-    const statusText = `TIME: ${clock}          HP: `;
+    const nextLevelExperience = experienceRequiredForLevel(player.level + 1);
+    const statusText = `TIME: ${clock}  L${player.level} XP:${player.experience}/${nextLevelExperience}  HP: `;
     drawRow(
       display,
       0,

@@ -45,20 +45,39 @@ export function logGameEvent(log: MessageLog, event: GameEvent): void {
       log.add(`Picked up ${event.itemName}`, event.turn);
       break;
     case "player-attacked-creature":
-      log.add(
-        `You take ${event.damageToPlayer} damage, ${event.creatureName} takes ${event.damageToCreature} damage`,
-        event.turn,
-        "combat",
-      );
+      {
+        const playerOutcome = event.playerAttack.success
+          ? `${event.playerAttack.skillName} deals ${event.damageToCreature} damage to ${event.creatureName}`
+          : `${event.playerAttack.skillName} misses ${event.creatureName}`;
+        const creatureOutcome = event.creatureCounterattack.success
+          ? `${event.creatureCounterattack.skillName} deals ${event.damageToPlayer} damage`
+          : `${event.creatureCounterattack.skillName} misses`;
+        const experience = event.experienceGained > 0
+          ? `; +${event.experienceGained} XP`
+          : "";
+        log.add(
+          `Your ${playerOutcome}; its ${creatureOutcome}${experience}`,
+          event.turn,
+          "combat",
+        );
+      }
       break;
     case "creature-died":
       log.add(`The ${event.creatureName} dies`, event.turn, "combat");
       break;
     case "creature-attacked-player":
       log.add(
-        `The ${event.creatureName} attacks you for ${event.damage} damage`,
+        event.skill.success
+          ? `The ${event.creatureName}'s ${event.skill.skillName} deals ${event.damage} damage`
+          : `The ${event.creatureName}'s ${event.skill.skillName} misses`,
         event.turn,
         "combat",
+      );
+      break;
+    case "player-leveled-up":
+      log.add(
+        `Level up! You are level ${event.level} with ${event.maxHealth} maximum HP`,
+        event.turn,
       );
       break;
     case "item-used":

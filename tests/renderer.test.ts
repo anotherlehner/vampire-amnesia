@@ -214,7 +214,8 @@ describe("drawGame", () => {
     expect(rowText(0)).toContain("TIME: 08:06:50 PM");
     expect(rowText(0)).not.toContain("TICK:");
     expect(rowText(0)).toContain("HP:");
-    expect(rowText(0)).toContain("20/30");
+    expect(rowText(0)).toContain("20/20");
+    expect(rowText(0)).toContain("L1 XP:0/20");
     expect(
       display.calls
         .filter(({ x, y }) => x === "TIME: ".length && y === 0)
@@ -398,6 +399,8 @@ describe("drawGame", () => {
         health: 10,
         maxHealth: 10,
         damage: 1,
+        level: 1,
+        skills: [{ name: "monkey-skill" }],
         ai: {
           type: "monkey" as const,
           originX: 1,
@@ -475,6 +478,8 @@ describe("drawGame", () => {
         health: 10,
         maxHealth: 10,
         damage: 6,
+        level: 1,
+        skills: [{ name: "gargoyle-skill" }],
         ai: {
           type: "gargoyle" as const,
           originX: 1,
@@ -542,7 +547,7 @@ describe("drawGame", () => {
       display.calls = [];
       drawGame(display, state);
       const barStart =
-        `TIME: ${formatGameClock(state.gameTimeSeconds)}          HP: `.length;
+        `TIME: ${formatGameClock(state.gameTimeSeconds)}  L1 XP:0/20  HP: `.length;
       const backgrounds = Array.from({ length: 10 }, (_, index) =>
         display.calls
           .filter(({ x, y }) => x === barStart + index && y === 0)
@@ -572,8 +577,8 @@ describe("drawGame", () => {
       expect(status).toContain(`${health}/${player.maxHealth}`);
     };
 
-    checkBar(30, 10, 0);
-    checkBar(15, 5, 5);
+    checkBar(20, 10, 0);
+    checkBar(10, 5, 5);
     checkBar(0, 0, 10);
   });
 
@@ -620,7 +625,7 @@ describe("drawGame", () => {
       display.calls = [];
       drawInventoryScreen(display, player, gameTimeSeconds, []);
       const barStart =
-        `TIME: ${formatGameClock(gameTimeSeconds)}          HP: `.length;
+        `TIME: ${formatGameClock(gameTimeSeconds)}  L1 XP:0/20  HP: `.length;
       return display.calls
         .filter(({ x, y }) => x === barStart + 2 && y === 0)
         .slice(-1)[0];
@@ -749,6 +754,8 @@ describe("drawGame", () => {
           health: 10,
           maxHealth: 10,
           damage: 1,
+          level: 1,
+          skills: [{ name: "monkey-skill" }],
           ai: {
             type: "monkey" as const,
             originX: cursor.x,
@@ -941,6 +948,8 @@ describe("drawGame", () => {
       health: 10,
       maxHealth: 10,
       damage: 6,
+      level: 1,
+      skills: [{ name: "gargoyle-skill" }],
       ai: {
         type: "gargoyle" as const,
         originX: 35,
