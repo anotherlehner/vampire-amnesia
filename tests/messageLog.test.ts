@@ -63,6 +63,19 @@ describe("MessageLog", () => {
     ]);
   });
 
+  it("logs sunrise and sunset warnings", () => {
+    const log = new MessageLog();
+    logGameEvent(log, { type: "sunrise-warning", turn: 4 });
+    logGameEvent(log, { type: "sunset-warning", turn: 5 });
+
+    expect(
+      log.getVisibleMessages(5, 2).map(({ text }) => text),
+    ).toEqual([
+      "You sense the sun is setting",
+      "You feel the sun is rising",
+    ]);
+  });
+
   it("expires messages after ten turns", () => {
     const log = new MessageLog();
     log.add("welcome", 1);

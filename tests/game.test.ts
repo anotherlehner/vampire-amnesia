@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  advancePlayerTurn,
+  createGameState,
   getInventoryEntries,
   getViewportOffset,
   movePlayer,
@@ -23,6 +25,7 @@ import {
   VIEWPORT_HEIGHT,
   VIEWPORT_WIDTH,
   WALL,
+  SECONDS_PER_DAY,
 } from "../src/constants";
 import type { GameMap } from "../src/model";
 import { blocksMovementOrVision } from "../src/map";
@@ -142,6 +145,40 @@ describe("items", () => {
     expect(player.health).toBe(30);
     expect(inventory).toEqual([potion]);
     expect(useInventoryItem(result.player, result.inventory, "a", 4)).toBeNull();
+  });
+});
+
+describe("sun transition warnings", () => {
+  it("warns once when a turn crosses dawn or dusk, including the next day", () => {
+    const gameAt = (seconds: number) => {
+      const game = createGameState();
+      const location = game.maps[game.currentMapId];
+      location.creatures = [];
+      location.groundItems = [];
+      return { ...game, gameTimeSeconds: seconds };
+    };
+    const dawn = advancePlayerTurn(
+      gameAt(5 * 60 * 60 + 10 * 60),
+      "wait",
+    );
+    const afterDawn = advancePlayerTurn(dawn.game, "wait");
+    const dusk = advancePlayerTurn(
+      gameAt(17 * 60 * 60 + 10 * 60),
+      "wait",
+    );
+    const nextDayDawn = advancePlayerTurn(
+      gameAt(SECONDS_PER_DAY + 5 * 60 * 60 + 10 * 60),
+      "wait",
+    );
+
+    expect(dawn.events.map(({ type }) => type)).toContain("sunrise-warning");
+    expect(afterDawn.events.map(({ type }) => type)).not.toContain(
+      "sunrise-warning",
+    );
+    expect(dusk.events.map(({ type }) => type)).toContain("sunset-warning");
+    expect(nextDayDawn.events.map(({ type }) => type)).toContain(
+      "sunrise-warning",
+    );
   });
 });
 

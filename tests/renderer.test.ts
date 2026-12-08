@@ -22,6 +22,7 @@ import {
   drawWelcomeScreen,
   CAVE_FIELD_OF_VIEW_RADIUS,
   FIELD_OF_VIEW_RADIUS,
+  formatGameClock,
   formatGameTime,
   getPaletteForGameTime,
   GameDisplay,
@@ -226,6 +227,37 @@ describe("drawGame", () => {
     expect(formatGameTime(24 * 60 * 60 + 20 * 60 * 60)).toBe(
       "08:00:00 PM",
     );
+  });
+
+  it("renders a sun during the day and a moon at night", () => {
+    const display = new RecordingDisplay();
+    const player = createPlayer(createTestMap());
+    const renderedClockAt = (gameTimeSeconds: number): DrawCall[] => {
+      display.calls = [];
+      drawInventoryScreen(display, player, gameTimeSeconds, []);
+      return display.calls.filter(
+        ({ x, y }) =>
+          y === 0 &&
+          x >= "TIME: ".length &&
+          x < `TIME: ${formatGameClock(gameTimeSeconds)}`.length,
+      );
+    };
+
+    expect(formatGameClock(5 * 60 * 60 + 59 * 60)).toMatch(/ ☾$/);
+    expect(formatGameClock(6 * 60 * 60)).toMatch(/ ☀$/);
+    expect(formatGameClock(18 * 60 * 60 - 1)).toMatch(/ ☀$/);
+    expect(formatGameClock(18 * 60 * 60)).toMatch(/ ☾$/);
+    expect(formatGameClock(30 * 60 * 60)).toMatch(/ ☀$/);
+    expect(renderedClockAt(8 * 60 * 60).slice(-1)[0]).toMatchObject({
+      glyph: "☀",
+      foreground: DAY_PALETTE.statusBar.clock.foreground,
+      background: DAY_PALETTE.statusBar.clock.background,
+    });
+    expect(renderedClockAt(20 * 60 * 60).slice(-1)[0]).toMatchObject({
+      glyph: "☾",
+      foreground: NIGHT_PALETTE.statusBar.clock.foreground,
+      background: NIGHT_PALETTE.statusBar.clock.background,
+    });
   });
 
   it("uses the configured daytime and nighttime palettes", () => {
@@ -478,7 +510,7 @@ describe("drawGame", () => {
       display.calls = [];
       drawGame(display, state);
       const barStart =
-        `TIME: ${formatGameTime(state.gameTimeSeconds)}          HP: `.length;
+        `TIME: ${formatGameClock(state.gameTimeSeconds)}          HP: `.length;
       const backgrounds = Array.from({ length: 10 }, (_, index) =>
         display.calls
           .filter(({ x, y }) => x === barStart + index && y === 0)
@@ -522,7 +554,7 @@ describe("drawGame", () => {
       display.calls = [];
       drawInventoryScreen(display, player, gameTimeSeconds, []);
       const barStart =
-        `TIME: ${formatGameTime(gameTimeSeconds)}          HP: `.length;
+        `TIME: ${formatGameClock(gameTimeSeconds)}          HP: `.length;
       return display.calls
         .filter(({ x, y }) => x === barStart + 2 && y === 0)
         .slice(-1)[0];

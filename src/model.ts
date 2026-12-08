@@ -177,6 +177,14 @@ export type GameEvent =
       turn: number;
     }>
   | Readonly<{
+      type: "sunrise-warning";
+      turn: number;
+    }>
+  | Readonly<{
+      type: "sunset-warning";
+      turn: number;
+    }>
+  | Readonly<{
       type: "turn-advanced";
       turn: number;
     }>

@@ -1,9 +1,12 @@
 import * as ROT from "rot-js";
 import {
   CAVE_ENTRANCE,
+  DAY_START_HOUR,
   FLOOR,
   GAME_START_TIME_SECONDS,
   LOW_GRASS,
+  NIGHT_START_HOUR,
+  PALETTE_TRANSITION_SECONDS,
   ROCK,
   SECONDS_PER_DAY,
   SHRUB,
@@ -41,9 +44,6 @@ import {
 import type { ColorPair, GamePalette } from "./palette";
 
 const HEALTH_BAR_WIDTH = 10;
-const DAY_START_HOUR = 6;
-const NIGHT_START_HOUR = 18;
-const PALETTE_TRANSITION_SECONDS = 30 * 60;
 const PLAY_AREA_TOP = 1;
 const SEPARATOR_ROW = PLAY_AREA_TOP + VIEWPORT_HEIGHT;
 const LOG_START_ROW = SEPARATOR_ROW + 1;
@@ -514,7 +514,7 @@ function drawPlayerStatusBar(
   gameTimeSeconds: number,
   palette: GamePalette,
 ): void {
-  const clock = formatGameTime(gameTimeSeconds);
+  const clock = formatGameClock(gameTimeSeconds);
   const statusText = `TIME: ${clock}          HP: `;
   drawRow(
     display,
@@ -585,6 +585,16 @@ export function formatGameTime(gameTimeSeconds: number): string {
   const period = hour24 < 12 ? "AM" : "PM";
 
   return `${String(hour12).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")} ${period}`;
+}
+
+export function formatGameClock(gameTimeSeconds: number): string {
+  const secondsIntoDay = getSecondsIntoDay(gameTimeSeconds);
+  const dayStart = DAY_START_HOUR * 60 * 60;
+  const nightStart = NIGHT_START_HOUR * 60 * 60;
+  const icon =
+    secondsIntoDay >= dayStart && secondsIntoDay < nightStart ? "☀" : "☾";
+
+  return `${formatGameTime(gameTimeSeconds)} ${icon}`;
 }
 
 export function getPaletteForGameTime(gameTimeSeconds: number): GamePalette {

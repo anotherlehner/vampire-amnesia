@@ -66,6 +66,12 @@ export function logGameEvent(log: MessageLog, event: GameEvent): void {
         event.turn,
       );
       break;
+    case "sunrise-warning":
+      log.add("You feel the sun is rising", event.turn);
+      break;
+    case "sunset-warning":
+      log.add("You sense the sun is setting", event.turn);
+      break;
     case "map-changed":
     case "player-moved":
     case "creature-moved":

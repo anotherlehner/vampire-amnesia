@@ -7,12 +7,17 @@ import {
   ACTION_TIME_SECONDS,
   CELLULAR_CREATURES_PER_TYPE,
   CAVE_ENTRANCE,
+  DAY_START_HOUR,
   GAME_START_TIME_SECONDS,
   KEYBOARD_CONTROLS,
+  NIGHT_START_HOUR,
+  PALETTE_TRANSITION_SECONDS,
   PLAYER_ATTACK_DAMAGE,
   ROCK,
+  SECONDS_PER_DAY,
   STAIRS_DOWN,
   STAIRS_UP,
+  SUN_WARNING_SECONDS_BEFORE_TRANSITION,
   TREE,
   VIEWPORT_HEIGHT,
   VIEWPORT_WIDTH,
@@ -445,6 +450,53 @@ export function advanceInventoryUse(
   );
 }
 
+export function getSunTransitionEvents(
+  previousTimeSeconds: number,
+  nextTimeSeconds: number,
+  turn: number,
+): GameEvent[] {
+  if (nextTimeSeconds <= previousTimeSeconds) {
+    return [];
+  }
+
+  const warningOffsets: ReadonlyArray<{
+    secondsIntoDay: number;
+    type: "sunrise-warning" | "sunset-warning";
+  }> = [
+    {
+      secondsIntoDay:
+        DAY_START_HOUR * 60 * 60 -
+        PALETTE_TRANSITION_SECONDS -
+        SUN_WARNING_SECONDS_BEFORE_TRANSITION,
+      type: "sunrise-warning",
+    },
+    {
+      secondsIntoDay:
+        NIGHT_START_HOUR * 60 * 60 -
+        PALETTE_TRANSITION_SECONDS -
+        SUN_WARNING_SECONDS_BEFORE_TRANSITION,
+      type: "sunset-warning",
+    },
+  ];
+  const firstDay = Math.floor(previousTimeSeconds / SECONDS_PER_DAY);
+  const lastDay = Math.floor(nextTimeSeconds / SECONDS_PER_DAY);
+  const events: GameEvent[] = [];
+
+  for (let day = firstDay; day <= lastDay; day += 1) {
+    for (const warning of warningOffsets) {
+      const warningTime = day * SECONDS_PER_DAY + warning.secondsIntoDay;
+      if (
+        warningTime > previousTimeSeconds &&
+        warningTime <= nextTimeSeconds
+      ) {
+        events.push({ type: warning.type, turn });
+      }
+    }
+  }
+
+  return events;
+}
+
 function completePlayerTurn(
   originalGame: GameState,
   turnState: GameState,
@@ -546,6 +598,13 @@ function completePlayerTurn(
     }
   }
 
+  events.push(
+    ...getSunTransitionEvents(
+      turnState.gameTimeSeconds,
+      nextGame.gameTimeSeconds,
+      turn,
+    ),
+  );
   events.push({ type: "turn-advanced", turn });
   if (location.player.health > 0 && creatureTurn.player.health === 0) {
     events.push({ type: "player-died", turn });

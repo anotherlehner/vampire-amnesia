@@ -20,6 +20,10 @@
   var PLAYER_ATTACK_DAMAGE = 5;
   var GAME_START_TIME_SECONDS = 20 * 60 * 60;
   var SECONDS_PER_DAY = 24 * 60 * 60;
+  var DAY_START_HOUR = 6;
+  var NIGHT_START_HOUR = 18;
+  var PALETTE_TRANSITION_SECONDS = 30 * 60;
+  var SUN_WARNING_SECONDS_BEFORE_TRANSITION = 10 * 60;
   var ACTION_TIME_SECONDS = {
     move: 10 * 60,
     combat: 10,
@@ -4737,6 +4741,33 @@ void main() {
       result.events
     );
   }
+  function getSunTransitionEvents(previousTimeSeconds, nextTimeSeconds, turn) {
+    if (nextTimeSeconds <= previousTimeSeconds) {
+      return [];
+    }
+    const warningOffsets = [
+      {
+        secondsIntoDay: DAY_START_HOUR * 60 * 60 - PALETTE_TRANSITION_SECONDS - SUN_WARNING_SECONDS_BEFORE_TRANSITION,
+        type: "sunrise-warning"
+      },
+      {
+        secondsIntoDay: NIGHT_START_HOUR * 60 * 60 - PALETTE_TRANSITION_SECONDS - SUN_WARNING_SECONDS_BEFORE_TRANSITION,
+        type: "sunset-warning"
+      }
+    ];
+    const firstDay = Math.floor(previousTimeSeconds / SECONDS_PER_DAY);
+    const lastDay = Math.floor(nextTimeSeconds / SECONDS_PER_DAY);
+    const events = [];
+    for (let day = firstDay; day <= lastDay; day += 1) {
+      for (const warning of warningOffsets) {
+        const warningTime = day * SECONDS_PER_DAY + warning.secondsIntoDay;
+        if (warningTime > previousTimeSeconds && warningTime <= nextTimeSeconds) {
+          events.push({ type: warning.type, turn });
+        }
+      }
+    }
+    return events;
+  }
   function completePlayerTurn(originalGame, turnState, playerTurn, inventory, actionTimeSeconds, initialEvents = []) {
     const location = turnState.maps[turnState.currentMapId];
     const pickup = pickUpItemsAtPosition(
@@ -4822,6 +4853,13 @@ void main() {
         });
       }
     }
+    events.push(
+      ...getSunTransitionEvents(
+        turnState.gameTimeSeconds,
+        nextGame.gameTimeSeconds,
+        turn
+      )
+    );
     events.push({ type: "turn-advanced", turn });
     if (location.player.health > 0 && creatureTurn.player.health === 0) {
       events.push({ type: "player-died", turn });
@@ -4998,6 +5036,12 @@ void main() {
           `You use a ${event.itemName} and recover ${event.healthRestored} HP`,
           event.turn
         );
+        break;
+      case "sunrise-warning":
+        log.add("You feel the sun is rising", event.turn);
+        break;
+      case "sunset-warning":
+        log.add("You sense the sun is setting", event.turn);
         break;
       case "map-changed":
       case "player-moved":
@@ -5414,9 +5458,6 @@ void main() {
 
   // src/renderer.ts
   var HEALTH_BAR_WIDTH = 10;
-  var DAY_START_HOUR = 6;
-  var NIGHT_START_HOUR = 18;
-  var PALETTE_TRANSITION_SECONDS = 30 * 60;
   var PLAY_AREA_TOP = 1;
   var SEPARATOR_ROW = PLAY_AREA_TOP + VIEWPORT_HEIGHT;
   var LOG_START_ROW = SEPARATOR_ROW + 1;
@@ -5765,7 +5806,7 @@ void main() {
     );
   }
   function drawPlayerStatusBar(display, player, gameTimeSeconds, palette) {
-    const clock = formatGameTime(gameTimeSeconds);
+    const clock = formatGameClock(gameTimeSeconds);
     const statusText = `TIME: ${clock}          HP: `;
     drawRow(
       display,
@@ -5821,6 +5862,13 @@ void main() {
     const seconds = secondsIntoDay % 60;
     const period = hour24 < 12 ? "AM" : "PM";
     return `${String(hour12).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")} ${period}`;
+  }
+  function formatGameClock(gameTimeSeconds) {
+    const secondsIntoDay = getSecondsIntoDay(gameTimeSeconds);
+    const dayStart = DAY_START_HOUR * 60 * 60;
+    const nightStart = NIGHT_START_HOUR * 60 * 60;
+    const icon = secondsIntoDay >= dayStart && secondsIntoDay < nightStart ? "\u2600" : "\u263E";
+    return `${formatGameTime(gameTimeSeconds)} ${icon}`;
   }
   function getPaletteForGameTime(gameTimeSeconds) {
     const secondsIntoDay = getSecondsIntoDay(gameTimeSeconds);
