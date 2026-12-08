@@ -1,4 +1,5 @@
 import * as ROT from "rot-js";
+import { BUILD_NUMBER } from "./buildInfo";
 import {
   CAVE_ENTRANCE,
   DAY_START_HOUR,
@@ -326,7 +327,13 @@ export function drawWelcomeScreen(
   palette: GamePalette,
 ): void {
   clearScreen(display, palette);
-  drawCenteredRow(display, 13, "WELCOME TO VAMPIRE AMNESIA", palette.welcome);
+  drawCenteredRow(display, 13, "Vampire Amnesia", palette.welcome);
+  drawCenteredRow(
+    display,
+    15,
+    `Version ${BUILD_NUMBER}`,
+    palette.welcome,
+  );
   drawCenteredRow(
     display,
     20,
@@ -348,6 +355,7 @@ export function drawHelpScreen(
     palette.panel.foreground,
     palette.panel.background,
   );
+  drawVersion(display, palette.panel);
   drawRow(
     display,
     1,
@@ -960,6 +968,21 @@ function drawCenteredRow(
       x + index,
       y,
       text[index],
+      colors.foreground,
+      colors.background,
+    );
+  }
+}
+
+function drawVersion(display: GameDisplay, colors: ColorPair): void {
+  const text = `Version ${BUILD_NUMBER}`;
+  const visibleText = text.slice(-VIEWPORT_WIDTH);
+  const x = VIEWPORT_WIDTH - visibleText.length;
+  for (let index = 0; index < visibleText.length; index += 1) {
+    display.draw(
+      x + index,
+      0,
+      visibleText[index],
       colors.foreground,
       colors.background,
     );

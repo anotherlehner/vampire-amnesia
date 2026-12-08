@@ -5114,6 +5114,9 @@ void main() {
     return palette.dimmest;
   }
 
+  // src/buildInfo.ts
+  var BUILD_NUMBER = 3;
+
   // src/palette.ts
   var DAY_PALETTE = {
     screen: { foreground: "#2b1a0f", background: "#fff2c8" },
@@ -5696,7 +5699,13 @@ void main() {
   }
   function drawWelcomeScreen(display, palette) {
     clearScreen(display, palette);
-    drawCenteredRow(display, 13, "WELCOME TO VAMPIRE AMNESIA", palette.welcome);
+    drawCenteredRow(display, 13, "Vampire Amnesia", palette.welcome);
+    drawCenteredRow(
+      display,
+      15,
+      `Version ${BUILD_NUMBER}`,
+      palette.welcome
+    );
     drawCenteredRow(
       display,
       20,
@@ -5714,6 +5723,7 @@ void main() {
       palette.panel.foreground,
       palette.panel.background
     );
+    drawVersion(display, palette.panel);
     drawRow(
       display,
       1,
@@ -6151,6 +6161,20 @@ void main() {
         x + index,
         y,
         text[index],
+        colors.foreground,
+        colors.background
+      );
+    }
+  }
+  function drawVersion(display, colors) {
+    const text = `Version ${BUILD_NUMBER}`;
+    const visibleText = text.slice(-VIEWPORT_WIDTH);
+    const x = VIEWPORT_WIDTH - visibleText.length;
+    for (let index = 0; index < visibleText.length; index += 1) {
+      display.draw(
+        x + index,
+        0,
+        visibleText[index],
         colors.foreground,
         colors.background
       );

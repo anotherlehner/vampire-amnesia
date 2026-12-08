@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { BUILD_NUMBER } from "../src/buildInfo";
 import {
   DAY_START_HOUR,
   FLOOR,
@@ -142,11 +143,12 @@ describe("drawGame", () => {
     drawWelcomeScreen(display, NIGHT_PALETTE);
 
     const renderedText = display.calls
-      .filter(({ y }) => [13, 20].includes(y))
+      .filter(({ y }) => [13, 14, 20].includes(y))
       .map(({ glyph }) => glyph)
       .join("");
 
-    expect(renderedText).toContain("WELCOME TO VAMPIRE AMNESIA");
+    expect(renderedText).toContain("Vampire Amnesia");
+    expect(renderedText).toContain(`Version ${BUILD_NUMBER}`);
     expect(renderedText).toContain("Press any key or gamepad button to start");
   });
 
@@ -166,7 +168,10 @@ describe("drawGame", () => {
         .trimEnd();
     };
 
-    expect(rowText(0)).toBe("Help");
+    const version = `Version ${BUILD_NUMBER}`;
+    expect(rowText(0)).toBe(
+      "Help".padEnd(VIEWPORT_WIDTH - version.length) + version,
+    );
     expect(rowText(1)).toBe("=".repeat(VIEWPORT_WIDTH));
     expect(rowText(2)).toBe("Action                 Keyboard       Gamepad");
     expect(rowText(3)).toBe("Start                  Any key        Any button");

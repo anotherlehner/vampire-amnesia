@@ -13,7 +13,8 @@ npm install
 npm run build
 ```
 
-The production build is a single, self-contained browser script at
+The production build increments the tracked numeric build number once, then
+creates a single, self-contained browser script at
 `dist/vampire-amnesia.js`. It includes rot.js and can be loaded on a regular
 HTML page without a module loader:
 
@@ -79,6 +80,8 @@ window pauses the game; press `r`, `Enter`, or Cross/A to restart.
 The welcome screen starts a new cellular map when any key or gamepad button is
 pressed; maps
 randomly scatter ten each of Monkeys, Apes, Gargoyles, and Tortoises.
+The welcome screen shows the current build as `Version N` beneath the
+`Vampire Amnesia` title, and the help screen shows it in the upper-right corner.
 Controller input uses the browser's standard Gamepad API button layout, so the
 same positions work with DualShock, Xbox-style, and other standard-mapped
 gamepads.

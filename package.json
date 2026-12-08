@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "prebuild": "node scripts/increment-build-number.mjs",
     "build": "npm run typecheck && esbuild src/main.ts --bundle --platform=browser --target=es2020 --format=iife --outfile=dist/vampire-amnesia.js",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
