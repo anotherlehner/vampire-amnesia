@@ -5,6 +5,7 @@
   var MAP_HEIGHT = 100;
   var VIEWPORT_WIDTH = 60;
   var VIEWPORT_HEIGHT = 35;
+  var DEVELOPER_MODE = true;
   var FLOOR = 0;
   var WALL = 1;
   var LOW_GRASS = 2;
@@ -70,6 +71,7 @@
         ["Escape", "close"]
       ])
     ],
+    ["terminal", createControlMap([])],
     [
       "game-over",
       createControlMap([
@@ -124,6 +126,7 @@
         ["button:1", "close"]
       ])
     ],
+    ["terminal", createControlMap([])],
     ["game-over", createControlMap([["button:0", "restart"]])]
   ]);
   var GAMEPAD_AXIS_DEADZONE = 0.45;
@@ -159,6 +162,242 @@
       aiType: "tortoise"
     }
   ];
+
+  // src/devTerminal.ts
+  var DISPLAY_HEIGHT = VIEWPORT_HEIGHT + 6;
+  var DEV_TERMINAL_FONT_FAMILY = '"Liberation Mono", "Courier New", Consolas, monospace';
+  var DEV_TERMINAL_FONT_SIZE = 14;
+  var FORBIDDEN_PATH_PARTS = /* @__PURE__ */ new Set([
+    "__proto__",
+    "constructor",
+    "prototype"
+  ]);
+  function createDevTerminal() {
+    return {
+      input: "",
+      history: []
+    };
+  }
+  function handleDevTerminalKey(terminal, key, state) {
+    if (key === "Escape") {
+      return "close";
+    }
+    if (key === "Enter") {
+      executeDevTerminalInput(terminal, state);
+      return "render";
+    }
+    if (key === "Backspace") {
+      terminal.input = terminal.input.slice(0, -1);
+      return "render";
+    }
+    if (key.length === 1 && !["\n", "\r"].includes(key)) {
+      terminal.input += key;
+      return "render";
+    }
+    return false;
+  }
+  function executeDevTerminalInput(terminal, state) {
+    const command = terminal.input.trim();
+    if (!command) {
+      terminal.input = "";
+      return;
+    }
+    terminal.history.push(`> ${command}`);
+    terminal.history.push(executeDevTerminalCommand(command, state));
+    terminal.input = "";
+  }
+  function executeDevTerminalCommand(command, state) {
+    try {
+      const assignment = /^(\s*state(?:\.[A-Za-z_$][\w$]*)*)\s*=\s*(.*)$/.exec(
+        command
+      );
+      if (assignment) {
+        const [, path2, source] = assignment;
+        const target = resolveDevTerminalPath(state, path2.trim());
+        if (!target.parent || !target.key) {
+          throw new Error("state itself cannot be assigned");
+        }
+        const value = parseAssignmentValue(source);
+        target.parent[target.key] = value;
+        return formatTerminalValue(value);
+      }
+      const path = /^\s*state(?:\.[A-Za-z_$][\w$]*)*\s*$/.test(command) ? command.trim() : null;
+      if (!path) {
+        throw new Error("expected a state path or state.path = value");
+      }
+      return formatTerminalValue(resolveDevTerminalPath(state, path).value);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      return `Error: ${message}`;
+    }
+  }
+  function formatTerminalValue(value) {
+    if (isCollection(value)) {
+      if (Array.isArray(value)) {
+        if (value.length === 0) {
+          return "[]";
+        }
+        const entries2 = value.map(
+          (entry, index) => `  ${index}: ${summarizeTerminalValue(entry)}`
+        );
+        return `[
+${entries2.join(",\n")}
+]`;
+      }
+      if (value instanceof Set) {
+        return `Set(${value.size})`;
+      }
+      if (value instanceof Map) {
+        return `Map(${value.size})`;
+      }
+      const entries = Object.keys(value).map(
+        (key) => `  ${formatTerminalKey(key)}: ${summarizeTerminalValue(
+          value[key]
+        )}`
+      );
+      return entries.length === 0 ? "{}" : `{
+${entries.join(",\n")}
+}`;
+    }
+    return summarizeTerminalValue(value);
+  }
+  function drawDevTerminal(display, terminal, palette, width = VIEWPORT_WIDTH, height = DISPLAY_HEIGHT) {
+    const historyEndRow = height - 2;
+    const inputRow = height - 1;
+    for (let y = 0; y < height; y += 1) {
+      drawTerminalRow(
+        display,
+        y,
+        "",
+        palette.screen.foreground,
+        palette.screen.background,
+        width
+      );
+    }
+    drawTerminalRow(
+      display,
+      0,
+      "Developer Terminal (` or Escape to close)",
+      palette.panel.foreground,
+      palette.panel.background,
+      width
+    );
+    const historyLines = terminal.history.flatMap(
+      (entry) => wrapTerminalText(entry, width)
+    );
+    const visibleLines = historyLines.slice(-(height - 2));
+    visibleLines.forEach((line, index) => {
+      drawTerminalRow(
+        display,
+        historyEndRow + 1 - visibleLines.length + index,
+        line,
+        palette.screen.foreground,
+        palette.screen.background,
+        width
+      );
+    });
+    const prompt = `> ${terminal.input}`;
+    const availablePromptWidth = Math.max(0, width - 1);
+    const visiblePrompt = prompt.length > availablePromptWidth ? prompt.slice(prompt.length - availablePromptWidth) : prompt;
+    drawTerminalRow(
+      display,
+      inputRow,
+      `${visiblePrompt}|`,
+      palette.cursor.foreground,
+      palette.cursor.background,
+      width
+    );
+  }
+  function resolveDevTerminalPath(state, path) {
+    const parts = path.split(".");
+    if (parts[0] !== "state") {
+      throw new Error("paths must start with state");
+    }
+    let current = state;
+    let parent;
+    let key;
+    for (const part of parts.slice(1)) {
+      if (FORBIDDEN_PATH_PARTS.has(part)) {
+        throw new Error(`path component "${part}" is not allowed`);
+      }
+      if (current === null || typeof current !== "object" && typeof current !== "function" || !Object.prototype.hasOwnProperty.call(current, part)) {
+        throw new Error(`unknown state member "${part}"`);
+      }
+      parent = current;
+      key = part;
+      current = parent[key];
+    }
+    return { value: current, parent, key };
+  }
+  function parseAssignmentValue(source) {
+    if (!source.trim()) {
+      throw new Error("assignment requires a JSON primitive value");
+    }
+    let value;
+    try {
+      value = JSON.parse(source);
+    } catch {
+      throw new Error("assignment value must be valid JSON");
+    }
+    if (Array.isArray(value) || value !== null && typeof value === "object") {
+      throw new Error("assignment value must be a primitive");
+    }
+    return value;
+  }
+  function isCollection(value) {
+    return value !== null && typeof value === "object";
+  }
+  function summarizeTerminalValue(value) {
+    if (value === null) {
+      return "null";
+    }
+    if (typeof value === "string") {
+      return JSON.stringify(value);
+    }
+    if (typeof value === "bigint") {
+      return `${value}n`;
+    }
+    if (typeof value === "number" || typeof value === "boolean" || typeof value === "undefined") {
+      return String(value);
+    }
+    if (typeof value === "symbol") {
+      return value.toString();
+    }
+    if (typeof value === "function") {
+      return `[Function${value.name ? `: ${value.name}` : ""}]`;
+    }
+    if (Array.isArray(value)) {
+      return `Array(${value.length})`;
+    }
+    if (value instanceof Set) {
+      return `Set(${value.size})`;
+    }
+    if (value instanceof Map) {
+      return `Map(${value.size})`;
+    }
+    return Object.keys(value).length === 0 ? "{}" : "{...}";
+  }
+  function formatTerminalKey(key) {
+    return /^[A-Za-z_$][\w$]*$/.test(key) ? key : JSON.stringify(key);
+  }
+  function wrapTerminalText(text, width) {
+    const wrapped = [];
+    for (const line of text.split("\n")) {
+      if (line.length === 0) {
+        wrapped.push("");
+        continue;
+      }
+      for (let offset = 0; offset < line.length; offset += width) {
+        wrapped.push(line.slice(offset, offset + width));
+      }
+    }
+    return wrapped;
+  }
+  function drawTerminalRow(display, y, text, foreground, background, width) {
+    for (let x = 0; x < width; x += 1) {
+      display.draw(x, y, text[x] ?? " ", foreground, background);
+    }
+  }
 
   // src/creatureAi.ts
   var STRATEGIES = {
@@ -5184,7 +5423,9 @@ void main() {
   var LOG_LINE_COUNT = 4;
   var FIELD_OF_VIEW_RADIUS = 20;
   var CAVE_FIELD_OF_VIEW_RADIUS = FIELD_OF_VIEW_RADIUS / 2;
-  var DISPLAY_HEIGHT = LOG_START_ROW + LOG_LINE_COUNT;
+  var DISPLAY_HEIGHT2 = LOG_START_ROW + LOG_LINE_COUNT;
+  var GAME_FONT_FAMILY = "monospace";
+  var GAME_FONT_SIZE = 18;
   var TILE_GLYPHS = {
     [FLOOR]: ".",
     [WALL]: "#",
@@ -5214,8 +5455,9 @@ void main() {
     }
     const display = new Display({
       width: VIEWPORT_WIDTH,
-      height: DISPLAY_HEIGHT,
-      fontSize: 18,
+      height: DISPLAY_HEIGHT2,
+      fontFamily: GAME_FONT_FAMILY,
+      fontSize: GAME_FONT_SIZE,
       forceSquareRatio: true
     });
     const canvas = display.getContainer();
@@ -5224,35 +5466,88 @@ void main() {
     }
     canvas.setAttribute("aria-label", "Vampire Amnesia game display");
     canvas.tabIndex = 0;
+    const displayElement = canvas;
+    const canvasWidth = displayElement.width;
+    const canvasHeight = displayElement.height;
+    displayElement.style.width = `${canvasWidth}px`;
+    displayElement.style.height = `${canvasHeight}px`;
     container.appendChild(canvas);
     const exploredCells = /* @__PURE__ */ new Set();
     let exploredMap;
+    let terminalFontActive = false;
+    const setTerminalFont = (active) => {
+      if (terminalFontActive === active) {
+        return;
+      }
+      terminalFontActive = active;
+      if (active) {
+        display.setOptions({
+          fontFamily: DEV_TERMINAL_FONT_FAMILY,
+          fontSize: DEV_TERMINAL_FONT_SIZE,
+          forceSquareRatio: false
+        });
+        const [width, height] = display.computeSize(canvasWidth, canvasHeight);
+        display.setOptions({ width, height });
+        return;
+      }
+      display.setOptions({
+        width: VIEWPORT_WIDTH,
+        height: DISPLAY_HEIGHT2,
+        fontFamily: GAME_FONT_FAMILY,
+        fontSize: GAME_FONT_SIZE,
+        forceSquareRatio: true
+      });
+    };
     return {
       canvas,
       render: (state) => {
+        setTerminalFont(false);
         if (!state.exploredCells && state.map !== exploredMap) {
           exploredCells.clear();
           exploredMap = state.map;
         }
         drawGame(display, state, state.exploredCells ?? exploredCells);
       },
-      showWindow: (text, gameTimeSeconds) => drawWindow(
-        display,
-        text,
-        getPaletteForGameTime(gameTimeSeconds)
-      ),
-      showHelpScreen: (gameTimeSeconds) => drawHelpScreen(display, gameTimeSeconds),
-      showWelcomeScreen: () => drawWelcomeScreen(
-        display,
-        getPaletteForGameTime(GAME_START_TIME_SECONDS)
-      ),
-      showInventoryScreen: (player, gameTimeSeconds, items, selectedIndex) => drawInventoryScreen(
-        display,
-        player,
-        gameTimeSeconds,
-        items,
-        selectedIndex
-      )
+      showWindow: (text, gameTimeSeconds) => {
+        setTerminalFont(false);
+        drawWindow(
+          display,
+          text,
+          getPaletteForGameTime(gameTimeSeconds)
+        );
+      },
+      showHelpScreen: (gameTimeSeconds) => {
+        setTerminalFont(false);
+        drawHelpScreen(display, gameTimeSeconds);
+      },
+      showWelcomeScreen: () => {
+        setTerminalFont(false);
+        drawWelcomeScreen(
+          display,
+          getPaletteForGameTime(GAME_START_TIME_SECONDS)
+        );
+      },
+      showInventoryScreen: (player, gameTimeSeconds, items, selectedIndex) => {
+        setTerminalFont(false);
+        drawInventoryScreen(
+          display,
+          player,
+          gameTimeSeconds,
+          items,
+          selectedIndex
+        );
+      },
+      showDevTerminal: (terminal, gameTimeSeconds) => {
+        setTerminalFont(true);
+        const options = display.getOptions();
+        drawDevTerminal(
+          display,
+          terminal,
+          getPaletteForGameTime(gameTimeSeconds),
+          options.width,
+          options.height
+        );
+      }
     };
   }
   function drawWindow(display, text, palette) {
@@ -5263,7 +5558,7 @@ void main() {
     );
     const windowHeight = lines.length + 2;
     const left = Math.floor((VIEWPORT_WIDTH - windowWidth) / 2);
-    const top = Math.floor((DISPLAY_HEIGHT - windowHeight) / 2);
+    const top = Math.floor((DISPLAY_HEIGHT2 - windowHeight) / 2);
     for (let y = 0; y < windowHeight; y += 1) {
       for (let x = 0; x < windowWidth; x += 1) {
         const isHorizontal = y === 0 || y === windowHeight - 1;
@@ -5754,7 +6049,7 @@ void main() {
     }
   }
   function clearScreen(display, palette) {
-    for (let y = 0; y < DISPLAY_HEIGHT; y += 1) {
+    for (let y = 0; y < DISPLAY_HEIGHT2; y += 1) {
       drawRow(
         display,
         y,
@@ -5925,6 +6220,9 @@ void main() {
     if (!session.gameStarted) {
       return "welcome";
     }
+    if (session.devTerminal) {
+      return "terminal";
+    }
     if (session.gameOver) {
       return "game-over";
     }
@@ -5950,7 +6248,35 @@ void main() {
     const normalizedKey = key.length === 1 ? key.toLowerCase() : key;
     return controls.get(normalizedKey) ?? null;
   }
-  function handleKeyDown(session, event) {
+  function handleKeyDown(session, event, developerMode = DEVELOPER_MODE) {
+    if (developerMode && event.key === "`") {
+      if (session.devTerminal) {
+        closeDevTerminal(session);
+      } else if (getInputContext(session) === "gameplay") {
+        openDevTerminal(session);
+      }
+      event.preventDefault();
+      return;
+    }
+    if (session.devTerminal) {
+      if (session.game) {
+        const location = session.game.maps[session.game.currentMapId];
+        const result = handleDevTerminalKey(
+          session.devTerminal,
+          event.key,
+          location
+        );
+        if (result === "close") {
+          closeDevTerminal(session);
+        } else if (result === "render") {
+          renderDevTerminal(session);
+        }
+      } else {
+        closeDevTerminal(session);
+      }
+      event.preventDefault();
+      return;
+    }
     const action = getKeyboardAction(getInputContext(session), event.key);
     if (action && handleInputAction(session, action)) {
       event.preventDefault();
@@ -6144,7 +6470,28 @@ void main() {
     session.inventorySelection = 0;
     session.helpOpen = false;
     session.gameOver = false;
+    session.devTerminal = void 0;
     renderGame(session);
+  }
+  function openDevTerminal(session) {
+    if (!session.game) {
+      return;
+    }
+    session.devTerminal = createDevTerminal();
+    renderDevTerminal(session);
+  }
+  function closeDevTerminal(session) {
+    session.devTerminal = void 0;
+    renderGame(session);
+  }
+  function renderDevTerminal(session) {
+    if (!session.devTerminal || !session.game) {
+      return;
+    }
+    session.renderer.showDevTerminal(
+      session.devTerminal,
+      session.game.gameTimeSeconds
+    );
   }
   function renderGame(session) {
     if (!session.game) {

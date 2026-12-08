@@ -39,3 +39,7 @@ The sun has set and you wake in your coffin but something is not right, you hear
     - defense (armor value)
 - along the bottom three or four lines should hold the log and display messages with most recent at the top and oldest at the bottom; the player should be able to use keys to scroll forward and backward in the log
 
+## Memory Fragments
+
+As the game progresses the vampire will delve into caves and find memory fragments, slips of paper that have a poem of some sort that unlocks abilities. The vampire may gain things like moving faster in time, combat abilities, stealth, increased hunger, invisibility, etc... As the memory fragments are collected it should also tell a story about how the vampire came to be where they are.
+- should fragments be found in a particular order or randomly? random! this would make it more fun i think

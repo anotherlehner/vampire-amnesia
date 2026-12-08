@@ -8,6 +8,8 @@ import {
 import {
   createGamepadInputState,
   getKeyboardAction,
+  getInputContext,
+  handleKeyDown,
   handleInputAction,
   readGamepadActions,
 } from "../src/input";
@@ -48,6 +50,7 @@ function createSession(): {
     showHelpScreen: vi.fn(),
     showWelcomeScreen: vi.fn(),
     showInventoryScreen: vi.fn(),
+    showDevTerminal: vi.fn(),
   };
   return {
     session: {
@@ -305,5 +308,78 @@ describe("normalized action handling", () => {
     expect(handleInputAction(session, "restart")).toBe(true);
     expect(session.gameOver).toBe(false);
     expect(session.gameStarted).toBe(true);
+  });
+});
+
+describe("developer terminal input", () => {
+  function keyDown(key: string): KeyboardEvent {
+    return {
+      key,
+      preventDefault: vi.fn(),
+    } as unknown as KeyboardEvent;
+  }
+
+  it("does not open when developer mode is disabled", () => {
+    const { session } = createSession();
+
+    handleKeyDown(session, keyDown("`"), false);
+
+    expect(session.devTerminal).toBeUndefined();
+    expect(getInputContext(session)).toBe("gameplay");
+  });
+
+  it("opens, accepts commands, blocks turns, and toggles closed", () => {
+    const { session, renderer } = createSession();
+
+    handleKeyDown(session, keyDown("`"), true);
+    expect(session.devTerminal).toEqual({ input: "", history: [] });
+    expect(getInputContext(session)).toBe("terminal");
+    expect(renderer.showDevTerminal).toHaveBeenCalled();
+
+    for (const key of "state.player.health = 50") {
+      handleKeyDown(session, keyDown(key), true);
+    }
+    handleKeyDown(session, keyDown("Enter"), true);
+
+    expect(session.game!.maps[session.game!.currentMapId].player.health).toBe(
+      50,
+    );
+    expect(session.devTerminal?.history).toEqual([
+      "> state.player.health = 50",
+      "50",
+    ]);
+    expect(handleInputAction(session, "wait")).toBe(false);
+    expect(session.game!.turn).toBe(1);
+
+    handleKeyDown(session, keyDown("`"), true);
+    expect(session.devTerminal).toBeUndefined();
+    expect(renderer.render).toHaveBeenCalled();
+  });
+
+  it("closes on Escape and restores gameplay input", () => {
+    const { session } = createSession();
+    handleKeyDown(session, keyDown("`"), true);
+
+    handleKeyDown(session, keyDown("Escape"), true);
+
+    expect(session.devTerminal).toBeUndefined();
+    expect(getInputContext(session)).toBe("gameplay");
+  });
+
+  it("only opens during active gameplay", () => {
+    const { session } = createSession();
+    session.helpOpen = true;
+    handleKeyDown(session, keyDown("`"), true);
+    expect(session.devTerminal).toBeUndefined();
+
+    session.helpOpen = false;
+    session.gameStarted = false;
+    handleKeyDown(session, keyDown("`"), true);
+    expect(session.devTerminal).toBeUndefined();
+
+    session.helpOpen = false;
+    session.gameStarted = true;
+    handleKeyDown(session, keyDown("~"), true);
+    expect(session.devTerminal).toBeUndefined();
   });
 });

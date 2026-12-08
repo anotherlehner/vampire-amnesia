@@ -15,6 +15,12 @@ import {
   VIEWPORT_WIDTH,
   WALL,
 } from "./constants";
+import {
+  DEV_TERMINAL_FONT_FAMILY,
+  DEV_TERMINAL_FONT_SIZE,
+  drawDevTerminal,
+} from "./devTerminal";
+import type { DevTerminalState } from "./devTerminal";
 import { getInventoryEntries, getViewportOffset } from "./game";
 import type {
   BaseItem,
@@ -45,6 +51,8 @@ export const LOG_LINE_COUNT = 4;
 export const FIELD_OF_VIEW_RADIUS = 20;
 export const CAVE_FIELD_OF_VIEW_RADIUS = FIELD_OF_VIEW_RADIUS / 2;
 const DISPLAY_HEIGHT = LOG_START_ROW + LOG_LINE_COUNT;
+const GAME_FONT_FAMILY = "monospace";
+const GAME_FONT_SIZE = 18;
 
 const TILE_GLYPHS: Record<MapCell, string> = {
   [FLOOR]: ".",
@@ -96,6 +104,10 @@ export interface GameRenderer {
     items: BaseItem[],
     selectedIndex: number,
   ) => void;
+  showDevTerminal: (
+    terminal: DevTerminalState,
+    gameTimeSeconds: number,
+  ) => void;
 }
 
 export type CellVisibility = "visible" | "explored" | "unseen";
@@ -130,7 +142,8 @@ export function createRenderer(target: HTMLElement | string): GameRenderer {
   const display = new ROT.Display({
     width: VIEWPORT_WIDTH,
     height: DISPLAY_HEIGHT,
-    fontSize: 18,
+    fontFamily: GAME_FONT_FAMILY,
+    fontSize: GAME_FONT_SIZE,
     forceSquareRatio: true,
   });
   const canvas = display.getContainer();
@@ -141,40 +154,89 @@ export function createRenderer(target: HTMLElement | string): GameRenderer {
 
   canvas.setAttribute("aria-label", "Vampire Amnesia game display");
   canvas.tabIndex = 0;
+  const displayElement = canvas as HTMLCanvasElement;
+  const canvasWidth = displayElement.width;
+  const canvasHeight = displayElement.height;
+  displayElement.style.width = `${canvasWidth}px`;
+  displayElement.style.height = `${canvasHeight}px`;
   container.appendChild(canvas);
 
   const exploredCells = new Set<number>();
   let exploredMap: GameMap | undefined;
+  let terminalFontActive = false;
+  const setTerminalFont = (active: boolean): void => {
+    if (terminalFontActive === active) {
+      return;
+    }
+    terminalFontActive = active;
+    if (active) {
+      display.setOptions({
+        fontFamily: DEV_TERMINAL_FONT_FAMILY,
+        fontSize: DEV_TERMINAL_FONT_SIZE,
+        forceSquareRatio: false,
+      });
+      const [width, height] = display.computeSize(canvasWidth, canvasHeight);
+      display.setOptions({ width, height });
+      return;
+    }
+    display.setOptions({
+      width: VIEWPORT_WIDTH,
+      height: DISPLAY_HEIGHT,
+      fontFamily: GAME_FONT_FAMILY,
+      fontSize: GAME_FONT_SIZE,
+      forceSquareRatio: true,
+    });
+  };
   return {
     canvas,
     render: (state) => {
+      setTerminalFont(false);
       if (!state.exploredCells && state.map !== exploredMap) {
         exploredCells.clear();
         exploredMap = state.map;
       }
       drawGame(display, state, state.exploredCells ?? exploredCells);
     },
-    showWindow: (text, gameTimeSeconds) =>
+    showWindow: (text, gameTimeSeconds) => {
+      setTerminalFont(false);
       drawWindow(
         display,
         text,
         getPaletteForGameTime(gameTimeSeconds),
-      ),
-    showHelpScreen: (gameTimeSeconds) =>
-      drawHelpScreen(display, gameTimeSeconds),
-    showWelcomeScreen: () =>
+      );
+    },
+    showHelpScreen: (gameTimeSeconds) => {
+      setTerminalFont(false);
+      drawHelpScreen(display, gameTimeSeconds);
+    },
+    showWelcomeScreen: () => {
+      setTerminalFont(false);
       drawWelcomeScreen(
         display,
         getPaletteForGameTime(GAME_START_TIME_SECONDS),
-      ),
-    showInventoryScreen: (player, gameTimeSeconds, items, selectedIndex) =>
+      );
+    },
+    showInventoryScreen: (player, gameTimeSeconds, items, selectedIndex) => {
+      setTerminalFont(false);
       drawInventoryScreen(
         display,
         player,
         gameTimeSeconds,
         items,
         selectedIndex,
-      ),
+      );
+    },
+    showDevTerminal: (terminal, gameTimeSeconds) => {
+      setTerminalFont(true);
+      const options = display.getOptions();
+      drawDevTerminal(
+        display,
+        terminal,
+        getPaletteForGameTime(gameTimeSeconds),
+        options.width,
+        options.height,
+      );
+    },
   };
 }
 

@@ -1,4 +1,5 @@
 import {
+  DEVELOPER_MODE,
   GAMEPAD_AXIS_DEADZONE,
   GAMEPAD_CONTROLS,
   GAMEPAD_REPEAT_DELAY_MS,
@@ -8,6 +9,10 @@ import {
   VIEWPORT_WIDTH,
 } from "./constants";
 import type { InputAction, InputContext } from "./constants";
+import {
+  createDevTerminal,
+  handleDevTerminalKey,
+} from "./devTerminal";
 import {
   advanceInventoryUse,
   advancePlayerTurn,
@@ -236,6 +241,9 @@ export function getInputContext(session: GameSession): InputContext {
   if (!session.gameStarted) {
     return "welcome";
   }
+  if (session.devTerminal) {
+    return "terminal";
+  }
   if (session.gameOver) {
     return "game-over";
   }
@@ -269,7 +277,36 @@ export function getKeyboardAction(
 export function handleKeyDown(
   session: GameSession,
   event: KeyboardEvent,
+  developerMode: boolean = DEVELOPER_MODE,
 ): void {
+  if (developerMode && event.key === "`") {
+    if (session.devTerminal) {
+      closeDevTerminal(session);
+    } else if (getInputContext(session) === "gameplay") {
+      openDevTerminal(session);
+    }
+    event.preventDefault();
+    return;
+  }
+  if (session.devTerminal) {
+    if (session.game) {
+      const location = session.game.maps[session.game.currentMapId];
+      const result = handleDevTerminalKey(
+        session.devTerminal,
+        event.key,
+        location,
+      );
+      if (result === "close") {
+        closeDevTerminal(session);
+      } else if (result === "render") {
+        renderDevTerminal(session);
+      }
+    } else {
+      closeDevTerminal(session);
+    }
+    event.preventDefault();
+    return;
+  }
   const action = getKeyboardAction(getInputContext(session), event.key);
   if (action && handleInputAction(session, action)) {
     event.preventDefault();
@@ -567,7 +604,31 @@ export function startGame(session: GameSession): void {
   session.inventorySelection = 0;
   session.helpOpen = false;
   session.gameOver = false;
+  session.devTerminal = undefined;
   renderGame(session);
+}
+
+function openDevTerminal(session: GameSession): void {
+  if (!session.game) {
+    return;
+  }
+  session.devTerminal = createDevTerminal();
+  renderDevTerminal(session);
+}
+
+function closeDevTerminal(session: GameSession): void {
+  session.devTerminal = undefined;
+  renderGame(session);
+}
+
+function renderDevTerminal(session: GameSession): void {
+  if (!session.devTerminal || !session.game) {
+    return;
+  }
+  session.renderer.showDevTerminal(
+    session.devTerminal,
+    session.game.gameTimeSeconds,
+  );
 }
 
 export function renderGame(session: GameSession): void {

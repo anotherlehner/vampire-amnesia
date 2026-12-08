@@ -2,6 +2,7 @@ export const MAP_WIDTH = 100;
 export const MAP_HEIGHT = 100;
 export const VIEWPORT_WIDTH = 60;
 export const VIEWPORT_HEIGHT = 35;
+export const DEVELOPER_MODE = true;
 
 export const FLOOR = 0;
 export const WALL = 1;
@@ -34,6 +35,7 @@ export type InputContext =
   | "help"
   | "look"
   | "inventory"
+  | "terminal"
   | "game-over";
 
 export type InputAction =
@@ -107,6 +109,7 @@ export const KEYBOARD_CONTROLS = createContextControlMap([
       ["Escape", "close"],
     ]),
   ],
+  ["terminal", createControlMap([])],
   [
     "game-over",
     createControlMap([
@@ -162,6 +165,7 @@ export const GAMEPAD_CONTROLS = createContextControlMap([
       ["button:1", "close"],
     ]),
   ],
+  ["terminal", createControlMap([])],
   ["game-over", createControlMap([["button:0", "restart"]])],
 ]);
 

@@ -81,6 +81,24 @@ Controller input uses the browser's standard Gamepad API button layout, so the
 same positions work with DualShock, Xbox-style, and other standard-mapped
 gamepads.
 
+## Developer terminal
+
+Set `DEVELOPER_MODE` in `src/constants.ts` to `true` and rebuild to enable the
+developer terminal. During active gameplay, press `` ` `` to open or close it;
+`Esc` also closes it. The terminal pauses normal game input and exposes the
+current map as `state`. It uses a smaller, compressed monospace font.
+The terminal uses additional rows and columns so the canvas stays at the same
+physical size as the game screen. A vertical-bar cursor marks the end of the
+input line.
+
+Enter a state path to inspect its members one level deep, for example `state`
+or `state.player`. Object members are pretty-printed one level deep. Assign
+JSON primitive values to existing members with
+commands such as `state.player.health = 50`. Supported assignment values are
+numbers, strings with JSON quotes, booleans, and `null`. Commands are echoed
+with a `> ` prefix and their results appear below them in the scrolling
+history. The input line remains at the bottom of the screen.
+
 ## Game events
 
 Game actions produce a new state and an ordered list of typed domain events.

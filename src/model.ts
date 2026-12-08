@@ -1,4 +1,5 @@
 import type { CreatureAIType } from "./creatureAi";
+import type { DevTerminalState } from "./devTerminal";
 import type { GameEventBus } from "./gameEvents";
 import type { MessageLog } from "./messageLog";
 import type { GameRenderer } from "./renderer";
@@ -245,4 +246,5 @@ export interface GameSession {
   gameStarted: boolean;
   inventoryOpen: boolean;
   inventorySelection: number;
+  devTerminal?: DevTerminalState;
 }
