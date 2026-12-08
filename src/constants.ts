@@ -17,6 +17,7 @@ export const ROCK = 9;
 
 export const CELLULAR_CREATURES_PER_TYPE = 10;
 export const PLAYER_ATTACK_DAMAGE = 5;
+export const DEFAULT_CAVE_ENTRANCE_COUNT = 10;
 
 export const GAME_START_TIME_SECONDS = 20 * 60 * 60;
 export const SECONDS_PER_DAY = 24 * 60 * 60;
@@ -25,11 +26,11 @@ export const NIGHT_START_HOUR = 18;
 export const PALETTE_TRANSITION_SECONDS = 30 * 60;
 export const SUN_WARNING_SECONDS_BEFORE_TRANSITION = 10 * 60;
 export const ACTION_TIME_SECONDS = {
-  move: 10 * 60,
+  move: 5 * 60,
   combat: 10,
   pickup: 10,
-  wait: 10 * 60,
-  mapTransition: 10 * 60,
+  wait: 5 * 60,
+  mapTransition: 5 * 60,
   useInventoryItem: 10,
 } as const;
 

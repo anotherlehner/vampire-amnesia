@@ -1,6 +1,7 @@
 import * as ROT from "rot-js";
 import {
   CAVE_ENTRANCE,
+  DEFAULT_CAVE_ENTRANCE_COUNT,
   FLOOR,
   LOW_GRASS,
   MAP_HEIGHT,
@@ -20,7 +21,6 @@ import type { CaveEntrance, GameMap, MapCell } from "./model";
 
 const CELLULAR_ITERATIONS = 4;
 const START_AREA_RADIUS = 1;
-const DEFAULT_CAVE_ENTRANCE_COUNT = 5;
 const CAVE_ROOM_COUNT_MIN = 4;
 const CAVE_ROOM_COUNT_VARIATION = 3;
 const CAVE_ROCK_CHANCE = 0.04;

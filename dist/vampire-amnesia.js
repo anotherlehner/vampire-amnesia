@@ -18,6 +18,7 @@
   var ROCK = 9;
   var CELLULAR_CREATURES_PER_TYPE = 10;
   var PLAYER_ATTACK_DAMAGE = 5;
+  var DEFAULT_CAVE_ENTRANCE_COUNT = 10;
   var GAME_START_TIME_SECONDS = 20 * 60 * 60;
   var SECONDS_PER_DAY = 24 * 60 * 60;
   var DAY_START_HOUR = 6;
@@ -25,11 +26,11 @@
   var PALETTE_TRANSITION_SECONDS = 30 * 60;
   var SUN_WARNING_SECONDS_BEFORE_TRANSITION = 10 * 60;
   var ACTION_TIME_SECONDS = {
-    move: 10 * 60,
+    move: 5 * 60,
     combat: 10,
     pickup: 10,
-    wait: 10 * 60,
-    mapTransition: 10 * 60,
+    wait: 5 * 60,
+    mapTransition: 5 * 60,
     useInventoryItem: 10
   };
   function createControlMap(entries) {
@@ -4224,7 +4225,6 @@ void main() {
   // src/map.ts
   var CELLULAR_ITERATIONS = 4;
   var START_AREA_RADIUS = 1;
-  var DEFAULT_CAVE_ENTRANCE_COUNT = 5;
   var CAVE_ROOM_COUNT_MIN = 4;
   var CAVE_ROOM_COUNT_VARIATION = 3;
   var CAVE_ROCK_CHANCE = 0.04;

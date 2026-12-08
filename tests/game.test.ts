@@ -14,11 +14,15 @@ import {
   createCreatures,
 } from "../src/factory";
 import {
+  ACTION_TIME_SECONDS,
   CELLULAR_CREATURES_PER_TYPE,
+  DAY_START_HOUR,
   FLOOR,
   LOW_GRASS,
   MAP_HEIGHT,
   MAP_WIDTH,
+  NIGHT_START_HOUR,
+  PALETTE_TRANSITION_SECONDS,
   SHRUB,
   TREE,
   TALL_GRASS,
@@ -26,6 +30,7 @@ import {
   VIEWPORT_WIDTH,
   WALL,
   SECONDS_PER_DAY,
+  SUN_WARNING_SECONDS_BEFORE_TRANSITION,
 } from "../src/constants";
 import type { GameMap } from "../src/model";
 import { blocksMovementOrVision } from "../src/map";
@@ -44,8 +49,8 @@ function createTestMap(width = MAP_WIDTH, height = MAP_HEIGHT): GameMap {
 describe("createPlayer", () => {
   it("places the player at the world center", () => {
     expect(createPlayer(createTestMap())).toEqual({
-      x: 50,
-      y: 50,
+      x: Math.floor(MAP_WIDTH / 2),
+      y: Math.floor(MAP_HEIGHT / 2),
       glyph: "@",
       health: 30,
       maxHealth: 30,
@@ -157,17 +162,25 @@ describe("sun transition warnings", () => {
       location.groundItems = [];
       return { ...game, gameTimeSeconds: seconds };
     };
+    const dawnWarningTime =
+      DAY_START_HOUR * 60 * 60 -
+      PALETTE_TRANSITION_SECONDS -
+      SUN_WARNING_SECONDS_BEFORE_TRANSITION;
+    const duskWarningTime =
+      NIGHT_START_HOUR * 60 * 60 -
+      PALETTE_TRANSITION_SECONDS -
+      SUN_WARNING_SECONDS_BEFORE_TRANSITION;
     const dawn = advancePlayerTurn(
-      gameAt(5 * 60 * 60 + 10 * 60),
+      gameAt(dawnWarningTime - ACTION_TIME_SECONDS.wait),
       "wait",
     );
     const afterDawn = advancePlayerTurn(dawn.game, "wait");
     const dusk = advancePlayerTurn(
-      gameAt(17 * 60 * 60 + 10 * 60),
+      gameAt(duskWarningTime - ACTION_TIME_SECONDS.wait),
       "wait",
     );
     const nextDayDawn = advancePlayerTurn(
-      gameAt(SECONDS_PER_DAY + 5 * 60 * 60 + 10 * 60),
+      gameAt(SECONDS_PER_DAY + dawnWarningTime - ACTION_TIME_SECONDS.wait),
       "wait",
     );
 
@@ -304,21 +317,21 @@ describe("getViewportOffset", () => {
     const map = createTestMap();
     const player = createPlayer(map);
 
-    expect(VIEWPORT_WIDTH).toBe(60);
-    expect(VIEWPORT_HEIGHT).toBe(35);
-    expect(getViewportOffset(map, player)).toEqual({ x: 20, y: 33 });
+    expect(getViewportOffset(map, player)).toEqual({
+      x: player.x - Math.floor(VIEWPORT_WIDTH / 2),
+      y: player.y - Math.floor(VIEWPORT_HEIGHT / 2),
+    });
   });
 
   it("clamps the viewport at map edges and lets the player move off-center", () => {
     const map = createTestMap();
+    const player = createPlayer(map);
 
     expect(
       getViewportOffset(map, {
+        ...player,
         x: 1,
         y: 1,
-        glyph: "@",
-        health: 30,
-        maxHealth: 30,
       }),
     ).toEqual({
       x: 0,
@@ -326,15 +339,13 @@ describe("getViewportOffset", () => {
     });
     expect(
       getViewportOffset(map, {
-        x: 98,
-        y: 98,
-        glyph: "@",
-        health: 30,
-        maxHealth: 30,
+        ...player,
+        x: MAP_WIDTH - 2,
+        y: MAP_HEIGHT - 2,
       }),
     ).toEqual({
-      x: 40,
-      y: 65,
+      x: MAP_WIDTH - VIEWPORT_WIDTH,
+      y: MAP_HEIGHT - VIEWPORT_HEIGHT,
     });
   });
 });
@@ -349,8 +360,8 @@ describe("movePlayer", () => {
       creatures: [],
     });
     expect(player).toEqual({
-      x: 50,
-      y: 50,
+      x: Math.floor(MAP_WIDTH / 2),
+      y: Math.floor(MAP_HEIGHT / 2),
       glyph: "@",
       health: 30,
       maxHealth: 30,

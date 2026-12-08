@@ -5,9 +5,11 @@ import {
   getTurnAction,
 } from "../src/game";
 import {
+  ACTION_TIME_SECONDS,
   CAVE_ENTRANCE,
   FLOOR,
   GAME_START_TIME_SECONDS,
+  PLAYER_ATTACK_DAMAGE,
   STAIRS_DOWN,
   STAIRS_UP,
   WALL,
@@ -95,7 +97,9 @@ describe("turn advancement", () => {
       turn: 2,
     });
     expect(transition.game.inventory).toContain(mushroom);
-    expect(transition.game.gameTimeSeconds - game.gameTimeSeconds).toBe(610);
+    expect(transition.game.gameTimeSeconds - game.gameTimeSeconds).toBe(
+      ACTION_TIME_SECONDS.move + ACTION_TIME_SECONDS.pickup,
+    );
   });
 
   it("emits a blocked event without a movement event", () => {
@@ -116,7 +120,9 @@ describe("turn advancement", () => {
       type: "turn-advanced",
       turn: 2,
     });
-    expect(transition.game.gameTimeSeconds - game.gameTimeSeconds).toBe(600);
+    expect(transition.game.gameTimeSeconds - game.gameTimeSeconds).toBe(
+      ACTION_TIME_SECONDS.move,
+    );
   });
 
   it("emits a map-change event when entering a cave", () => {
@@ -130,7 +136,9 @@ describe("turn advancement", () => {
       fromMapId: "forest",
       toMapId: "cave:cave-test:0",
     });
-    expect(transition.game.gameTimeSeconds - game.gameTimeSeconds).toBe(600);
+    expect(transition.game.gameTimeSeconds - game.gameTimeSeconds).toBe(
+      ACTION_TIME_SECONDS.mapTransition,
+    );
   });
 
   it("emits a player-death event after the lethal creature attack", () => {
@@ -160,7 +168,9 @@ describe("turn advancement", () => {
     const next = advanceGame(game, "left");
 
     expect(next.turn).toBe(2);
-    expect(next.gameTimeSeconds - game.gameTimeSeconds).toBe(600);
+    expect(next.gameTimeSeconds - game.gameTimeSeconds).toBe(
+      ACTION_TIME_SECONDS.move,
+    );
     expect(next.maps.forest.player).toMatchObject({ x: 4, y: 4 });
     expect(next.maps.forest.creatures[0]).toMatchObject({ x: 6, y: 4 });
   });
@@ -170,7 +180,9 @@ describe("turn advancement", () => {
     const next = advanceGame(game, "wait");
 
     expect(next.turn).toBe(2);
-    expect(next.gameTimeSeconds - game.gameTimeSeconds).toBe(600);
+    expect(next.gameTimeSeconds - game.gameTimeSeconds).toBe(
+      ACTION_TIME_SECONDS.wait,
+    );
     expect(next.maps.forest.player).toMatchObject({ x: 4, y: 4 });
     expect(next.maps.forest.creatures[0]).toMatchObject({ x: 6, y: 4 });
   });
@@ -260,7 +272,9 @@ describe("turn advancement", () => {
     expect(next.inventory).toEqual([mushroom]);
     expect(next.maps.forest.groundItems).toEqual([]);
     expect(next.maps.forest.player.health).toBe(20);
-    expect(next.gameTimeSeconds - game.gameTimeSeconds).toBe(610);
+    expect(next.gameTimeSeconds - game.gameTimeSeconds).toBe(
+      ACTION_TIME_SECONDS.wait + ACTION_TIME_SECONDS.pickup,
+    );
     expect(
       advancePlayerTurn(game, null).events,
     ).toContainEqual({
@@ -280,9 +294,13 @@ describe("turn advancement", () => {
 
     const next = advanceGame(game, "right");
 
-    expect(next.gameTimeSeconds - game.gameTimeSeconds).toBe(10);
+    expect(next.gameTimeSeconds - game.gameTimeSeconds).toBe(
+      ACTION_TIME_SECONDS.combat,
+    );
     expect(next.turn).toBe(2);
-    expect(next.maps.forest.creatures[0].health).toBe(5);
+    expect(next.maps.forest.creatures[0].health).toBe(
+      game.maps.forest.creatures[0].health - PLAYER_ATTACK_DAMAGE,
+    );
   });
 
   it("advances a full turn when a valid inventory item is used", () => {
@@ -294,7 +312,9 @@ describe("turn advancement", () => {
     const transition = advanceInventoryUse(game, "a");
 
     expect(transition.game.turn).toBe(2);
-    expect(transition.game.gameTimeSeconds - game.gameTimeSeconds).toBe(10);
+    expect(transition.game.gameTimeSeconds - game.gameTimeSeconds).toBe(
+      ACTION_TIME_SECONDS.useInventoryItem,
+    );
     expect(transition.game.inventory).toEqual([]);
     expect(transition.game.maps.forest.player.health).toBe(30);
     expect(transition.game.maps.forest.creatures[0]).toMatchObject({

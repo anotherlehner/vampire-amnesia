@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   CAVE_ENTRANCE,
+  DEFAULT_CAVE_ENTRANCE_COUNT,
   FLOOR,
   LOW_GRASS,
   MAP_HEIGHT,
@@ -100,13 +101,15 @@ describe("createCellularMap", () => {
     }
   });
 
-  it("places five cave entrances on distinct walkable forest cells", () => {
+  it("places cave entrances on distinct walkable forest cells", () => {
     const map = createCellularMap();
     const entrances = map.caveEntrances ?? [];
 
     expect(map.environment).toBe("forest");
-    expect(entrances).toHaveLength(5);
-    expect(new Set(entrances.map(({ x, y }) => `${x},${y}`)).size).toBe(5);
+    expect(entrances).toHaveLength(DEFAULT_CAVE_ENTRANCE_COUNT);
+    expect(new Set(entrances.map(({ x, y }) => `${x},${y}`)).size).toBe(
+      DEFAULT_CAVE_ENTRANCE_COUNT,
+    );
     for (const entrance of entrances) {
       expect(map.cells[entrance.x][entrance.y]).toBe(CAVE_ENTRANCE);
       expect(blocksMovementOrVision(map.cells[entrance.x][entrance.y])).toBe(
