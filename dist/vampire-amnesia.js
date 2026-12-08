@@ -18,7 +18,7 @@
   var ROCK = 9;
   var CELLULAR_CREATURES_PER_TYPE = 10;
   var PLAYER_ATTACK_DAMAGE = 5;
-  var DEFAULT_CAVE_ENTRANCE_COUNT = 10;
+  var DEFAULT_CAVE_ENTRANCE_COUNT = 20;
   var GAME_START_TIME_SECONDS = 20 * 60 * 60;
   var SECONDS_PER_DAY = 24 * 60 * 60;
   var DAY_START_HOUR = 6;
@@ -5128,7 +5128,7 @@ void main() {
   }
 
   // src/buildInfo.ts
-  var BUILD_NUMBER = 4;
+  var BUILD_NUMBER = 6;
 
   // src/palette.ts
   var DAY_PALETTE = {

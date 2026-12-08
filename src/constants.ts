@@ -17,7 +17,7 @@ export const ROCK = 9;
 
 export const CELLULAR_CREATURES_PER_TYPE = 10;
 export const PLAYER_ATTACK_DAMAGE = 5;
-export const DEFAULT_CAVE_ENTRANCE_COUNT = 10;
+export const DEFAULT_CAVE_ENTRANCE_COUNT = 20;
 
 export const GAME_START_TIME_SECONDS = 20 * 60 * 60;
 export const SECONDS_PER_DAY = 24 * 60 * 60;
