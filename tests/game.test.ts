@@ -418,7 +418,7 @@ describe("createCreatures", () => {
       });
     });
 
-    it("emits level-up events in level order after a successful skill", () => {
+    it("emits level-up events in level order after a monster kill", () => {
       const game = createGameState();
       const location = game.maps[game.currentMapId];
       const player = {
@@ -430,6 +430,7 @@ describe("createCreatures", () => {
         ...location.creatures[0],
         x: player.x + 1,
         y: player.y,
+        health: 5,
       };
       location.creatures = [creature];
       const randomValues = [0.99, 0];
@@ -595,7 +596,7 @@ describe("movePlayer", () => {
     expect(firstHit.player).toMatchObject({
       x: player.x,
       health: 16,
-      experience: 5,
+      experience: 0,
     });
     expect(firstHit.creatures).toEqual([
       {
@@ -620,7 +621,7 @@ describe("movePlayer", () => {
         roll: 20,
         success: true,
       },
-      experienceGained: 5,
+      experienceGained: 0,
     });
 
     const secondHit = movePlayer(
@@ -630,7 +631,10 @@ describe("movePlayer", () => {
       firstHit.creatures,
       () => 0.99,
     );
-    expect(secondHit.player.health).toBe(12);
+    expect(secondHit.player).toMatchObject({
+      health: 12,
+      experience: 5,
+    });
     expect(secondHit.creatures).toEqual([]);
     expect(secondHit.combatDamage).toEqual({
       creatureName: "Monkey",

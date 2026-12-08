@@ -5,6 +5,7 @@ import {
   FLOOR,
   GAME_START_TIME_SECONDS,
   LOW_GRASS,
+  LOG_LINE_COUNT,
   NIGHT_START_HOUR,
   PALETTE_TRANSITION_SECONDS,
   ROCK,
@@ -31,7 +32,6 @@ import {
   formatGameTime,
   getPaletteForGameTime,
   GameDisplay,
-  LOG_LINE_COUNT,
 } from "../src/renderer";
 import {
   CAVE_PALETTE,
@@ -383,7 +383,7 @@ describe("drawGame", () => {
     ).toBe(palette.cursor.background);
   });
 
-  it("draws the HUD, terrain, player, and four log rows", () => {
+  it("draws the HUD, terrain, player, and five log rows", () => {
     const display = new RecordingDisplay();
     const map = createTestMap(6, 6);
     const player = createPlayer(map);
@@ -414,7 +414,7 @@ describe("drawGame", () => {
       logMessages: [{ text: "Welcome", turn: 1 }],
     });
 
-    expect(LOG_LINE_COUNT).toBe(4);
+    expect(LOG_LINE_COUNT).toBe(5);
     expect(display.calls).toContainEqual({
       x: 0,
       y: 0,
@@ -457,7 +457,7 @@ describe("drawGame", () => {
     ).toBe(true);
     expect(
       display.calls.some(
-        ({ y, glyph }) => y === VIEWPORT_HEIGHT + 5 && glyph === " ",
+        ({ y, glyph }) => y === VIEWPORT_HEIGHT + 6 && glyph === " ",
       ),
     ).toBe(true);
   });
@@ -792,10 +792,11 @@ describe("drawGame", () => {
     expect(rowText(VIEWPORT_HEIGHT + 3).trimEnd()).toBe("Creature: it's you");
     expect(rowText(VIEWPORT_HEIGHT + 4).trimEnd()).toBe("Landscape: low grass");
     expect(rowText(VIEWPORT_HEIGHT + 5).trim()).toBe("");
+    expect(rowText(VIEWPORT_HEIGHT + 6).trim()).toBe("");
     expect(
       display.calls.some(
         ({ x, y, glyph }) =>
-          x === 0 && y === VIEWPORT_HEIGHT + 5 && glyph === " ",
+          x === 0 && y === VIEWPORT_HEIGHT + 6 && glyph === " ",
       ),
     ).toBe(true);
     expect(
@@ -844,9 +845,9 @@ describe("drawGame", () => {
       background: NIGHT_PALETTE.terrain.background,
     });
     expect(
-      display.calls.find(({ x, y }) => x === 55 && y === 18),
+      display.calls.find(({ x, y }) => x === 71 && y === 18),
     ).toEqual({
-      x: 55,
+      x: 71,
       y: 18,
       glyph: " ",
       foreground: NIGHT_PALETTE.terrain.unseen.foreground,

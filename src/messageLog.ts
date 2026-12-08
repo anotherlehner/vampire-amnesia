@@ -47,29 +47,26 @@ export function logGameEvent(log: MessageLog, event: GameEvent): void {
     case "player-attacked-creature":
       {
         const playerOutcome = event.playerAttack.success
-          ? `${event.playerAttack.skillName} deals ${event.damageToCreature} damage to ${event.creatureName}`
-          : `${event.playerAttack.skillName} misses ${event.creatureName}`;
+          ? `You deal ${event.damageToCreature} damage to ${event.creatureName}`
+          : "You miss";
         const creatureOutcome = event.creatureCounterattack.success
-          ? `${event.creatureCounterattack.skillName} deals ${event.damageToPlayer} damage`
-          : `${event.creatureCounterattack.skillName} misses`;
-        const experience = event.experienceGained > 0
-          ? `; +${event.experienceGained} XP`
-          : "";
+          ? `${event.creatureName} deals ${event.damageToPlayer} damage to you`
+          : `${event.creatureName} misses`;
         log.add(
-          `Your ${playerOutcome}; its ${creatureOutcome}${experience}`,
+          `${playerOutcome}; ${creatureOutcome}`,
           event.turn,
           "combat",
         );
       }
       break;
     case "creature-died":
-      log.add(`The ${event.creatureName} dies`, event.turn, "combat");
+      log.add(`${event.creatureName} dies`, event.turn, "combat");
       break;
     case "creature-attacked-player":
       log.add(
         event.skill.success
-          ? `The ${event.creatureName}'s ${event.skill.skillName} deals ${event.damage} damage`
-          : `The ${event.creatureName}'s ${event.skill.skillName} misses`,
+          ? `${event.creatureName} deals ${event.damage} damage to you`
+          : `${event.creatureName} misses`,
         event.turn,
         "combat",
       );

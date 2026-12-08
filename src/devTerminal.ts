@@ -1,9 +1,13 @@
-import { VIEWPORT_HEIGHT, VIEWPORT_WIDTH } from "./constants";
+import {
+  LOG_LINE_COUNT,
+  VIEWPORT_HEIGHT,
+  VIEWPORT_WIDTH,
+} from "./constants";
 import type { GameMapState } from "./model";
 import type { GameDisplay } from "./renderer";
 import type { GamePalette } from "./palette";
 
-const DISPLAY_HEIGHT = VIEWPORT_HEIGHT + 6;
+const DISPLAY_HEIGHT = VIEWPORT_HEIGHT + LOG_LINE_COUNT + 2;
 export const DEV_TERMINAL_FONT_FAMILY =
   '"Liberation Mono", "Courier New", Consolas, monospace';
 export const DEV_TERMINAL_FONT_SIZE = 14;

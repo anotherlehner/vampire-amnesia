@@ -8,7 +8,7 @@ applyTo: "src/main.ts,src/input.ts,src/renderer.ts,src/palette.ts,src/devTermina
   look, inventory, and gameplay state before adding a handler.
 - Keyboard/gamepad mappings belong in `constants.ts`. Repeats and collapsed
   gamepad actions belong in `input.ts`.
-- Preserve the 60x41 layout: status, 60x35 viewport, separator, four messages.
+- Preserve the 72x49 layout: status, 72x42 viewport, separator, five messages.
   Caves use half the forest visibility radius and a fixed cave palette.
 - Keep renderer helpers testable with plain state/drawing interfaces. Prefer the
   minimal `draw` contract in mocks.

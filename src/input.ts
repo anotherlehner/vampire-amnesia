@@ -5,6 +5,7 @@ import {
   GAMEPAD_REPEAT_DELAY_MS,
   GAMEPAD_REPEAT_INTERVAL_MS,
   KEYBOARD_CONTROLS,
+  LOG_LINE_COUNT,
   VIEWPORT_HEIGHT,
   VIEWPORT_WIDTH,
 } from "./constants";
@@ -23,8 +24,6 @@ import {
 import { MessageLog, logGameEvent } from "./messageLog";
 import { getTileName } from "./map";
 import type { GameSession, TurnAction } from "./model";
-import { LOG_LINE_COUNT } from "./renderer";
-
 interface HeldGamepadAction {
   firstPressedAt: number;
   lastEmittedAt: number;

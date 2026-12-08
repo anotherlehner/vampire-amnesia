@@ -193,8 +193,8 @@ describe("developer terminal history and rendering", () => {
     drawDevTerminal(display, terminal, DAY_PALETTE);
 
     expect(rowText(display, 0)).toContain("Developer Terminal");
-    expect(rowText(display, 39)).toBe("latest result");
-    expect(rowText(display, 40)).toBe("> still typing|");
+    expect(rowText(display, 47)).toBe("latest result");
+    expect(rowText(display, 48)).toBe("> still typing|");
   });
 
   it("fills a resized terminal grid and keeps the cursor on its input row", () => {

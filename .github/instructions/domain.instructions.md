@@ -18,6 +18,6 @@ applyTo: "src/model.ts,src/constants.ts,src/game.ts,src/map.ts,src/factory.ts,sr
 - Movement/vision blocking belongs in `map.ts`. Creature placement belongs in
   `factory.ts`; AI policies belong in `creatureAi.ts` and receive movement
   predicates plus injected `random`.
-- Forest maps are 100x100; caves 60x35, retained by map ID and stack. `random`
+- Forest maps are 100x100; caves 72x42, retained by map ID and stack. `random`
   helpers accept an injected `random: () => number = Math.random`.
 - Rendering consumes committed state; it must not infer rules from events.

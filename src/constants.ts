@@ -1,7 +1,8 @@
 export const MAP_WIDTH = 100;
 export const MAP_HEIGHT = 100;
-export const VIEWPORT_WIDTH = 60;
-export const VIEWPORT_HEIGHT = 35;
+export const VIEWPORT_WIDTH = 72;
+export const VIEWPORT_HEIGHT = 42;
+export const LOG_LINE_COUNT = 5;
 export const DEVELOPER_MODE = true;
 
 export const FLOOR = 0;
@@ -22,7 +23,7 @@ export const PLAYER_START_LEVEL = 1;
 export const PLAYER_START_HEALTH = 20;
 export const PLAYER_HEALTH_PER_LEVEL = 5;
 export const BASE_EXPERIENCE_THRESHOLD = 10;
-export const EXPERIENCE_PER_SUCCESSFUL_SKILL = 5;
+export const EXPERIENCE_PER_MONSTER_KILL = 5;
 export const SKILL_SUCCESS_THRESHOLD = 5;
 export const PLAYER_SKILL_NAME = "player-skill";
 

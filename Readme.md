@@ -59,17 +59,18 @@ starts in a 100x100 forest
 with ten randomly placed cave entrances. Stand on a
 `>` entrance and press `>` to enter; press `>` on a cave's down stair to descend
 when one is present. Stand on `<` and press `<` to return to the previous map.
-New 60x35 cave levels are generated on first entry and retained for future
+New 72x42 cave levels are generated on first entry and retained for future
 visits. Cave visibility is half the forest radius, and cave interior colors do
 not change between day and night; the rest of the interface continues to
 follow the time of day. The forest has a wall boundary and sparse,
 randomly placed obstacles. The player cannot walk through walls or obstacles.
-The interface uses a 60x41 character
-grid: a status row at the top, a 60x35 play area that scrolls across the world,
-and a four-row message area at the bottom, separated from the play area by a
-line. The current tile name is shown at the right end of the status row, and
-walking into a wall, tree, or rock adds a `Blocked by <tile>` message. The
-player stays centered in the view while it can scroll and moves
+The interface uses a 72x49 character
+grid: a status row at the top, a 72x42 play area that scrolls across the world,
+and a five-row message area at the bottom, separated from the play area by a
+line. The regular game font is 15px. The current tile name is shown at the
+right end of the status row, and walking into a wall, tree, or rock adds a
+`Blocked by <tile>` message. The player stays centered in the view while it can
+scroll and moves
 toward the edge of the view when the map boundary prevents further scrolling.
 Press `h` or Options/Start to show help and `.` or R1/RB to wait. On a cave
 entrance or stair, R2/RT performs the contextual enter, descend, or return

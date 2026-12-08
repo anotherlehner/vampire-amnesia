@@ -6,6 +6,7 @@ import {
   FLOOR,
   GAME_START_TIME_SECONDS,
   LOW_GRASS,
+  LOG_LINE_COUNT,
   NIGHT_START_HOUR,
   PALETTE_TRANSITION_SECONDS,
   ROCK,
@@ -49,12 +50,11 @@ const HEALTH_BAR_WIDTH = 10;
 const PLAY_AREA_TOP = 1;
 const SEPARATOR_ROW = PLAY_AREA_TOP + VIEWPORT_HEIGHT;
 const LOG_START_ROW = SEPARATOR_ROW + 1;
-export const LOG_LINE_COUNT = 4;
 export const FIELD_OF_VIEW_RADIUS = 20;
 export const CAVE_FIELD_OF_VIEW_RADIUS = FIELD_OF_VIEW_RADIUS / 2;
 const DISPLAY_HEIGHT = LOG_START_ROW + LOG_LINE_COUNT;
 const GAME_FONT_FAMILY = "monospace";
-const GAME_FONT_SIZE = 18;
+const GAME_FONT_SIZE = 15;
 
 const TILE_GLYPHS: Record<MapCell, string> = {
   [FLOOR]: ".",
@@ -885,7 +885,15 @@ function drawLookInformation(
     foreground,
     background,
   );
-  drawRow(display, LOG_START_ROW + 3, "", foreground, background);
+  for (let index = 3; index < LOG_LINE_COUNT; index += 1) {
+    drawRow(
+      display,
+      LOG_START_ROW + index,
+      "",
+      foreground,
+      background,
+    );
+  }
 }
 
 function drawLogMessages(

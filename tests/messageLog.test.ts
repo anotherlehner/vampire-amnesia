@@ -57,9 +57,9 @@ describe("MessageLog", () => {
 
     expect(log.getVisibleMessages(12, 4)).toEqual([]);
     expect(messages.map(({ text, kind }) => [text, kind])).toEqual([
-      ["The Monkey dies", "combat"],
+      ["Monkey dies", "combat"],
       [
-        "Your player-skill deals 5 damage to Monkey; its monkey-skill deals 4 damage; +5 XP",
+        "You deal 5 damage to Monkey; Monkey deals 4 damage to you",
         "combat",
       ],
       ["Picked up health potion", undefined],
@@ -120,7 +120,38 @@ describe("MessageLog", () => {
 
     expect(log.getVisibleMessages(3, 2).map(({ text }) => text)).toEqual([
       "Level up! You are level 2 with 25 maximum HP",
-      "Your player-skill misses Ape; its ape-skill misses",
+      "You miss; Ape misses",
+    ]);
+  });
+
+  it("logs direct creature attacks without skill names", () => {
+    const log = new MessageLog();
+    logGameEvent(log, {
+      type: "creature-attacked-player",
+      creatureName: "Gargoyle",
+      damage: 3,
+      skill: {
+        skillName: "gargoyle-skill",
+        roll: 20,
+        success: true,
+      },
+      turn: 4,
+    });
+    logGameEvent(log, {
+      type: "creature-attacked-player",
+      creatureName: "Tortoise",
+      damage: 0,
+      skill: {
+        skillName: "tortoise-skill",
+        roll: 2,
+        success: false,
+      },
+      turn: 4,
+    });
+
+    expect(log.getVisibleMessages(4, 2).map(({ text }) => text)).toEqual([
+      "Tortoise misses",
+      "Gargoyle deals 3 damage to you",
     ]);
   });
 

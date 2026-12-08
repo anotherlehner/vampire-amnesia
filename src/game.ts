@@ -9,7 +9,7 @@ import {
   CELLULAR_CREATURES_PER_TYPE,
   CAVE_ENTRANCE,
   DAY_START_HOUR,
-  EXPERIENCE_PER_SUCCESSFUL_SKILL,
+  EXPERIENCE_PER_MONSTER_KILL,
   GAME_START_TIME_SECONDS,
   KEYBOARD_CONTROLS,
   NIGHT_START_HOUR,
@@ -335,15 +335,17 @@ function resolveCreatureCollision(
 ): PlayerTurnResult {
   const playerAttack = useSkill(player.skills[0], random);
   const creatureCounterattack = useSkill(targetCreature.skills[0], random);
-  const progressedPlayer = playerAttack.success
-    ? awardPlayerExperience(
-        player,
-        EXPERIENCE_PER_SUCCESSFUL_SKILL,
-      )
-    : player;
   const damageToCreature = playerAttack.success
     ? Math.min(PLAYER_ATTACK_DAMAGE, targetCreature.health)
     : 0;
+  const creatureDied =
+    playerAttack.success && damageToCreature >= targetCreature.health;
+  const experienceGained = creatureDied
+    ? EXPERIENCE_PER_MONSTER_KILL
+    : 0;
+  const progressedPlayer = creatureDied
+    ? awardPlayerExperience(player, experienceGained)
+    : player;
   const damageToPlayer = creatureCounterattack.success
     ? Math.min(targetCreature.damage, progressedPlayer.health)
     : 0;
@@ -371,12 +373,10 @@ function resolveCreatureCollision(
       creatureName: targetCreature.name,
       damageToCreature,
       damageToPlayer,
-      creatureDied: targetCreature.health <= damageToCreature,
+      creatureDied,
       playerAttack,
       creatureCounterattack,
-      experienceGained: playerAttack.success
-        ? EXPERIENCE_PER_SUCCESSFUL_SKILL
-        : 0,
+      experienceGained,
     },
   };
 }
