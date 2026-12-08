@@ -127,7 +127,7 @@ describe("drawGame", () => {
     ]);
   });
 
-  it("prompts the player to press any key to start", () => {
+  it("prompts the player to use a key or gamepad button to start", () => {
     const display = new RecordingDisplay();
     drawWelcomeScreen(display, NIGHT_PALETTE);
 
@@ -137,7 +137,7 @@ describe("drawGame", () => {
       .join("");
 
     expect(renderedText).toContain("WELCOME TO VAMPIRE AMNESIA");
-    expect(renderedText).toContain("Press any key to start");
+    expect(renderedText).toContain("Press any key or gamepad button to start");
   });
 
   it("lists the key commands on the help screen", () => {
@@ -158,17 +158,20 @@ describe("drawGame", () => {
 
     expect(rowText(0)).toBe("Help");
     expect(rowText(1)).toBe("=".repeat(VIEWPORT_WIDTH));
-    expect(rowText(2)).toBe("Any key: Start the game");
-    expect(rowText(3)).toBe("Arrow keys: Move and attack");
-    expect(rowText(4)).toBe(".: Wait a turn");
-    expect(rowText(5)).toBe(">: Enter a cave or descend");
-    expect(rowText(6)).toBe("<: Return to the forest or ascend");
-    expect(rowText(7)).toBe("h: Show this help screen");
-    expect(rowText(8)).toBe("i: Open inventory");
-    expect(rowText(9)).toBe("l: Look around");
-    expect(rowText(10)).toBe("a-z: Use an inventory item (on the inventory screen)");
-    expect(rowText(11)).toBe("Escape: Close help, inventory, or look mode");
-    expect(rowText(12)).toBe("r: Restart after death");
+    expect(rowText(2)).toBe("Action                 Keyboard       Gamepad");
+    expect(rowText(3)).toBe("Start                  Any key        Any button");
+    expect(rowText(4)).toBe(
+      "Move/attack            Arrows         D-pad / left stick",
+    );
+    expect(rowText(10)).toBe(
+      "Inventory selection    Up/Down        D-pad / left stick",
+    );
+    expect(rowText(11)).toBe(
+      "Confirm/use            Enter          Cross / A",
+    );
+    expect(rowText(13)).toBe(
+      "Restart after death    Enter or r     Cross / A",
+    );
   });
 
   it("lists inventory items and gives the return control", () => {
@@ -204,7 +207,12 @@ describe("drawGame", () => {
     ).toBe("#800080");
     expect(rowText(1).trimEnd()).toBe("Inventory");
     expect(rowText(2)).toBe("=".repeat(VIEWPORT_WIDTH));
-    expect(rowText(3).trimEnd()).toBe("(a) health potion x2");
+    expect(rowText(3).trimEnd()).toBe("> health potion x2");
+    expect(
+      display.calls
+        .filter(({ x, y }) => x === 0 && y === 3)
+        .slice(-1)[0]?.background,
+    ).toBe("#e6d9ff");
   });
 
   it("formats elapsed game time as a 12-hour clock", () => {
@@ -599,7 +607,7 @@ describe("drawGame", () => {
         .join("");
 
     expect(rowText(0).trimEnd()).toBe(
-      "Look Mode (move cursor with arrow keys)",
+      "Look Mode (arrows/D-pad/stick move; Esc/Circle/B return)",
     );
     expect(rowText(VIEWPORT_HEIGHT + 2).trimEnd()).toBe("Item: health potion");
     expect(rowText(VIEWPORT_HEIGHT + 3).trimEnd()).toBe("Creature: it's you");

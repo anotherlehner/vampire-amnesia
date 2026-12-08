@@ -80,15 +80,15 @@ export interface GameRenderer {
   render: (state: GameRenderState) => void;
   showWindow: (
     text: string,
-    responseKeys: string[],
     gameTimeSeconds: number,
-  ) => Promise<string>;
+  ) => void;
   showHelpScreen: (gameTimeSeconds: number) => void;
   showWelcomeScreen: () => void;
   showInventoryScreen: (
     player: Player,
     gameTimeSeconds: number,
     items: BaseItem[],
+    selectedIndex: number,
   ) => void;
 }
 
@@ -148,12 +148,10 @@ export function createRenderer(target: HTMLElement | string): GameRenderer {
       }
       drawGame(display, state, state.exploredCells ?? exploredCells);
     },
-    showWindow: (text, responseKeys, gameTimeSeconds) =>
-      showWindow(
+    showWindow: (text, gameTimeSeconds) =>
+      drawWindow(
         display,
-        canvas,
         text,
-        responseKeys,
         getPaletteForGameTime(gameTimeSeconds),
       ),
     showHelpScreen: (gameTimeSeconds) =>
@@ -163,8 +161,14 @@ export function createRenderer(target: HTMLElement | string): GameRenderer {
         display,
         getPaletteForGameTime(GAME_START_TIME_SECONDS),
       ),
-    showInventoryScreen: (player, gameTimeSeconds, items) =>
-      drawInventoryScreen(display, player, gameTimeSeconds, items),
+    showInventoryScreen: (player, gameTimeSeconds, items, selectedIndex) =>
+      drawInventoryScreen(
+        display,
+        player,
+        gameTimeSeconds,
+        items,
+        selectedIndex,
+      ),
   };
 }
 
@@ -217,35 +221,6 @@ export function drawWindow(
   });
 }
 
-function showWindow(
-  display: GameDisplay,
-  canvas: HTMLElement,
-  text: string,
-  responseKeys: string[],
-  palette: GamePalette,
-): Promise<string> {
-  if (responseKeys.length === 0) {
-    throw new RangeError("A window must accept at least one response key.");
-  }
-
-  drawWindow(display, text, palette);
-  const acceptedKeys = new Set(responseKeys.map((key) => key.toLowerCase()));
-  return new Promise((resolve) => {
-    const handleKey = (event: KeyboardEvent): void => {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      const responseKey = event.key.toLowerCase();
-      if (!acceptedKeys.has(responseKey)) {
-        return;
-      }
-
-      canvas.removeEventListener("keydown", handleKey, true);
-      resolve(event.key);
-    };
-    canvas.addEventListener("keydown", handleKey, true);
-  });
-}
-
 function wrapWindowText(text: string, maxWidth: number): string[] {
   const lines: string[] = [];
   for (const paragraph of text.split("\n")) {
@@ -276,7 +251,12 @@ export function drawWelcomeScreen(
 ): void {
   clearScreen(display, palette);
   drawCenteredRow(display, 13, "WELCOME TO VAMPIRE AMNESIA", palette.welcome);
-  drawCenteredRow(display, 20, "Press any key to start", palette.welcome);
+  drawCenteredRow(
+    display,
+    20,
+    "Press any key or gamepad button to start",
+    palette.welcome,
+  );
 }
 
 export function drawHelpScreen(
@@ -301,17 +281,18 @@ export function drawHelpScreen(
   );
 
   const commands = [
-    "Any key: Start the game",
-    "Arrow keys: Move and attack",
-    ".: Wait a turn",
-    ">: Enter a cave or descend",
-    "<: Return to the forest or ascend",
-    "h: Show this help screen",
-    "i: Open inventory",
-    "l: Look around",
-    "a-z: Use an inventory item (on the inventory screen)",
-    "Escape: Close help, inventory, or look mode",
-    "r: Restart after death",
+    "Action                 Keyboard       Gamepad",
+    "Start                  Any key        Any button",
+    "Move/attack            Arrows         D-pad / left stick",
+    "Wait                   .              R1 / RB",
+    "Context action         > or <         R2 / RT",
+    "Help                   h              Options / Start",
+    "Inventory              i              Triangle / Y",
+    "Look                   l              Square / X",
+    "Inventory selection    Up/Down        D-pad / left stick",
+    "Confirm/use            Enter          Cross / A",
+    "Close                  Escape         Circle / B",
+    "Restart after death    Enter or r     Cross / A",
   ];
   commands.forEach((command, index) => {
     drawRow(
@@ -329,6 +310,7 @@ export function drawInventoryScreen(
   player: Player,
   gameTimeSeconds: number,
   items: BaseItem[],
+  selectedIndex: number = 0,
 ): void {
   const palette = getPaletteForGameTime(gameTimeSeconds);
   clearScreen(display, palette);
@@ -349,12 +331,13 @@ export function drawInventoryScreen(
   );
 
   getInventoryEntries(items).forEach((entry, index) => {
+    const selected = index === selectedIndex;
     drawRow(
       display,
       index + 3,
-      `(${entry.key}) ${entry.name} x${entry.count}`,
-      palette.panel.foreground,
-      palette.panel.background,
+      `${selected ? ">" : " "} ${entry.name} x${entry.count}`,
+      selected ? palette.cursor.foreground : palette.panel.foreground,
+      selected ? palette.cursor.background : palette.panel.background,
     );
   });
 }
@@ -442,7 +425,7 @@ function drawStatusBar(
     drawRow(
       display,
       0,
-      "Look Mode (move cursor with arrow keys)",
+      "Look Mode (arrows/D-pad/stick move; Esc/Circle/B return)",
       palette.statusBar.foreground,
       palette.statusBar.background,
     );

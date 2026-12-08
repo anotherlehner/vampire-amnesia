@@ -31,13 +31,17 @@ over HTTP after building; browsers may restrict local file access.
 
 ## Controls
 
-Focus the game display and use the arrow keys to move. Press `l` to enter look
-mode, then use the arrow keys to inspect cells in the viewport; press `Esc` to
-return to the game. Look mode pauses play and shows the item, creature, and
-landscape at the cursor. Press `i` to open the inventory and `Esc` to return to
-the game. Health potions are picked up
-automatically when you walk over them. Inventory items are listed alphabetically
-with letter shortcuts; press an item's letter to use it. Health potions restore
+Focus the game display and use the arrow keys or a connected standard gamepad's
+D-pad or left stick to move. Press `l` or Square/X to enter look
+mode, then use the movement controls to inspect cells in the viewport; press
+`Esc` or Circle/B to return to the game. Look mode pauses play and shows the
+item, creature, and landscape at the cursor. Press `i` or Triangle/Y to open
+the inventory, use up/down or the gamepad's D-pad/left stick to select an item,
+and press `Enter` or Cross/A to use it. Press `Esc` or Circle/B to return
+without using an item. The selected inventory row is highlighted. Health
+potions are picked up automatically when you walk over them. Inventory items
+are listed alphabetically and no longer use letter shortcuts. Health potions
+restore
 10 HP, up to the player's maximum. Mushrooms found in caves are also picked up
 automatically and stored in inventory, but have no effect yet. The player
 starts at 8:00 PM. Moving one cell, waiting, and using cave stairs each advances
@@ -60,9 +64,18 @@ grid: a status row at the top, a 60x35 play area that scrolls across the world,
 and a four-row message area at the bottom, separated from the play area by a
 line. The player stays centered in the view while it can scroll and moves
 toward the edge of the view when the map boundary prevents further scrolling.
-At 0 HP, a bordered death window pauses the game; press `r` to restart.
-The welcome screen starts a new cellular map when any key is pressed; maps
+Press `h` or Options/Start to show help and `.` or R1/RB to wait. On a cave
+entrance or stair, R2/RT performs the contextual enter, descend, or return
+action for that tile and does nothing elsewhere. The keyboard equivalents
+remain `>` and `<`. Held gamepad movement and inventory selection repeat after a
+short delay. At 0 HP, a bordered death
+window pauses the game; press `r`, `Enter`, or Cross/A to restart.
+The welcome screen starts a new cellular map when any key or gamepad button is
+pressed; maps
 randomly scatter ten each of Monkeys, Apes, Gargoyles, and Tortoises.
+Controller input uses the browser's standard Gamepad API button layout, so the
+same positions work with DualShock, Xbox-style, and other standard-mapped
+gamepads.
 
 ## Game events
 

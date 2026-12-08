@@ -8,6 +8,7 @@ import {
   CELLULAR_CREATURES_PER_TYPE,
   CAVE_ENTRANCE,
   GAME_START_TIME_SECONDS,
+  KEYBOARD_CONTROLS,
   PLAYER_ATTACK_DAMAGE,
   ROCK,
   STAIRS_DOWN,
@@ -359,6 +360,13 @@ export function advancePlayerTurn(
 ): GameTransition {
   let turnState = game;
   let actionTimeSeconds = 0;
+  if (action === "contextual") {
+    const contextualAction = getContextualMapAction(game);
+    if (!contextualAction) {
+      return { game, events: [] };
+    }
+    action = contextualAction;
+  }
   if (action === "enter") {
     const current = game.maps[game.currentMapId];
     const entered =
@@ -547,31 +555,32 @@ function completePlayerTurn(
 }
 
 export function getDirection(key: string): Direction | null {
-  switch (key) {
-    case "ArrowUp":
-      return "up";
-    case "ArrowDown":
-      return "down";
-    case "ArrowLeft":
-      return "left";
-    case "ArrowRight":
-      return "right";
-    default:
-      return null;
+  const action = KEYBOARD_CONTROLS.get("gameplay")?.get(key);
+  if (
+    action === "up" ||
+    action === "down" ||
+    action === "left" ||
+    action === "right"
+  ) {
+    return action;
   }
+  return null;
 }
 
 export function getTurnAction(key: string): TurnAction | null {
-  if (key === ".") {
-    return "wait";
+  const action = KEYBOARD_CONTROLS.get("gameplay")?.get(key);
+  if (
+    action === "up" ||
+    action === "down" ||
+    action === "left" ||
+    action === "right" ||
+    action === "wait" ||
+    action === "enter" ||
+    action === "ascend"
+  ) {
+    return action;
   }
-  if (key === ">") {
-    return "enter";
-  }
-  if (key === "<") {
-    return "ascend";
-  }
-  return getDirection(key);
+  return null;
 }
 
 function enterCave(game: GameState): GameState | null {
@@ -603,6 +612,20 @@ function enterCave(game: GameState): GameState | null {
     mapStack: [...game.mapStack, caveId],
     maps,
   };
+}
+
+function getContextualMapAction(
+  game: GameState,
+): "enter" | "ascend" | null {
+  const location = game.maps[game.currentMapId];
+  const cell = location.map.cells[location.player.x]?.[location.player.y];
+  if (cell === STAIRS_UP) {
+    return "ascend";
+  }
+  if (cell === CAVE_ENTRANCE || cell === STAIRS_DOWN) {
+    return "enter";
+  }
+  return null;
 }
 
 function descendCave(game: GameState): GameState | null {

@@ -1,15 +1,59 @@
-import { VIEWPORT_HEIGHT, VIEWPORT_WIDTH } from "./constants";
+import {
+  GAMEPAD_AXIS_DEADZONE,
+  GAMEPAD_CONTROLS,
+  GAMEPAD_REPEAT_DELAY_MS,
+  GAMEPAD_REPEAT_INTERVAL_MS,
+  KEYBOARD_CONTROLS,
+  VIEWPORT_HEIGHT,
+  VIEWPORT_WIDTH,
+} from "./constants";
+import type { InputAction, InputContext } from "./constants";
 import {
   advanceInventoryUse,
   advancePlayerTurn,
   createGameState,
-  getDirection,
-  getTurnAction,
+  getInventoryEntries,
   getViewportOffset,
 } from "./game";
 import { MessageLog, logGameEvent } from "./messageLog";
-import type { GameSession } from "./model";
+import type { GameSession, TurnAction } from "./model";
 import { LOG_LINE_COUNT } from "./renderer";
+
+interface HeldGamepadAction {
+  firstPressedAt: number;
+  lastEmittedAt: number;
+}
+
+export interface GamepadInputState {
+  context: InputContext | null;
+  gamepadIndex: number | null;
+  heldActions: Map<InputAction, HeldGamepadAction>;
+}
+
+export interface GamepadSnapshot {
+  connected: boolean;
+  index: number;
+  mapping: string;
+  axes: readonly number[];
+  buttons: readonly { pressed: boolean; value: number }[];
+}
+
+const REPEATED_ACTIONS = new Set<InputAction>([
+  "up",
+  "down",
+  "left",
+  "right",
+  "inventory-previous",
+  "inventory-next",
+]);
+
+export function createGamepadInputState(): GamepadInputState {
+  return {
+    context: null,
+    gamepadIndex: null,
+    heldActions: new Map(),
+  };
+}
 
 export function installGameEventHandlers(session: GameSession): void {
   session.eventBus.subscribe((event) => logGameEvent(session.log, event));
@@ -25,58 +69,292 @@ export function installGameEventHandlers(session: GameSession): void {
   });
 }
 
+export function installGamepadInput(session: GameSession): () => void {
+  if (
+    typeof navigator === "undefined" ||
+    typeof navigator.getGamepads !== "function" ||
+    typeof requestAnimationFrame !== "function"
+  ) {
+    return () => {};
+  }
+
+  let animationFrame: number;
+  const state = createGamepadInputState();
+  const poll = (now: number): void => {
+    const actions = readGamepadActions(
+      getInputContext(session),
+      navigator.getGamepads(),
+      state,
+      now,
+    );
+    actions.forEach((action) => handleInputAction(session, action));
+    animationFrame = requestAnimationFrame(poll);
+  };
+  animationFrame = requestAnimationFrame(poll);
+  return () => cancelAnimationFrame(animationFrame);
+}
+
+export function readGamepadActions(
+  context: InputContext,
+  gamepads: readonly (GamepadSnapshot | null)[],
+  state: GamepadInputState,
+  now: number,
+): InputAction[] {
+  const gamepad = selectGamepad(gamepads);
+  if (!gamepad) {
+    resetGamepadState(state);
+    return [];
+  }
+
+  if (state.context !== context || state.gamepadIndex !== gamepad.index) {
+    resetGamepadState(state);
+    state.context = context;
+    state.gamepadIndex = gamepad.index;
+  }
+
+  const activeActions = getActiveGamepadActions(context, gamepad);
+  const nextHeldActions = new Map<InputAction, HeldGamepadAction>();
+  const actions: InputAction[] = [];
+
+  activeActions.forEach((action) => {
+    const held = state.heldActions.get(action);
+    if (!held) {
+      nextHeldActions.set(action, {
+        firstPressedAt: now,
+        lastEmittedAt: now,
+      });
+      actions.push(action);
+      return;
+    }
+
+    nextHeldActions.set(action, held);
+    const repeatDelay =
+      held.lastEmittedAt === held.firstPressedAt
+        ? GAMEPAD_REPEAT_DELAY_MS
+        : GAMEPAD_REPEAT_INTERVAL_MS;
+    if (REPEATED_ACTIONS.has(action) && now - held.lastEmittedAt >= repeatDelay) {
+      held.lastEmittedAt = now;
+      actions.push(action);
+    }
+  });
+
+  state.heldActions = nextHeldActions;
+  return actions;
+}
+
+function selectGamepad(
+  gamepads: readonly (GamepadSnapshot | null)[],
+): GamepadSnapshot | null {
+  const connected = gamepads.filter(
+    (gamepad): gamepad is GamepadSnapshot => gamepad?.connected === true,
+  );
+  return (
+    connected.find((gamepad) => gamepad.mapping === "standard") ??
+    connected[0] ??
+    null
+  );
+}
+
+function getActiveGamepadActions(
+  context: InputContext,
+  gamepad: GamepadSnapshot,
+): InputAction[] {
+  const controls = GAMEPAD_CONTROLS.get(context);
+  if (!controls) {
+    return [];
+  }
+
+  const actions = new Set<InputAction>();
+  if (controls.has("any-button") && gamepad.buttons.some(isButtonActive)) {
+    actions.add("start");
+  }
+
+  controls.forEach((action, control) => {
+    if (isGamepadControlActive(control, gamepad)) {
+      actions.add(action);
+    }
+  });
+
+  return collapseDirectionalActions([...actions]);
+}
+
+function isGamepadControlActive(
+  control: string,
+  gamepad: GamepadSnapshot,
+): boolean {
+  const button = /^button:(\d+)$/.exec(control);
+  if (button) {
+    return isButtonActive(gamepad.buttons[Number(button[1])]);
+  }
+
+  const axis = /^axis:(\d+):(-?1)$/.exec(control);
+  if (!axis) {
+    return false;
+  }
+  const value = gamepad.axes[Number(axis[1])] ?? 0;
+  return Number(axis[2]) < 0
+    ? value <= -GAMEPAD_AXIS_DEADZONE
+    : value >= GAMEPAD_AXIS_DEADZONE;
+}
+
+function isButtonActive(
+  button: { pressed: boolean; value: number } | undefined,
+): boolean {
+  return button?.pressed === true || (button?.value ?? 0) >= 0.5;
+}
+
+function collapseDirectionalActions(actions: InputAction[]): InputAction[] {
+  let directionFound = false;
+  let inventoryDirectionFound = false;
+  return actions.filter((action) => {
+    if (isDirectionAction(action)) {
+      if (directionFound) {
+        return false;
+      }
+      directionFound = true;
+    }
+    if (
+      action === "inventory-previous" ||
+      action === "inventory-next"
+    ) {
+      if (inventoryDirectionFound) {
+        return false;
+      }
+      inventoryDirectionFound = true;
+    }
+    return true;
+  });
+}
+
+function resetGamepadState(state: GamepadInputState): void {
+  state.context = null;
+  state.gamepadIndex = null;
+  state.heldActions.clear();
+}
+
+export function getInputContext(session: GameSession): InputContext {
+  if (!session.gameStarted) {
+    return "welcome";
+  }
+  if (session.gameOver) {
+    return "game-over";
+  }
+  if (session.helpOpen) {
+    return "help";
+  }
+  if (session.lookCursor) {
+    return "look";
+  }
+  if (session.inventoryOpen) {
+    return "inventory";
+  }
+  return "gameplay";
+}
+
+export function getKeyboardAction(
+  context: InputContext,
+  key: string,
+): InputAction | null {
+  const controls = KEYBOARD_CONTROLS.get(context);
+  if (!controls) {
+    return null;
+  }
+  if (context === "welcome") {
+    return controls.get("any") ?? null;
+  }
+  const normalizedKey = key.length === 1 ? key.toLowerCase() : key;
+  return controls.get(normalizedKey) ?? null;
+}
+
 export function handleKeyDown(
   session: GameSession,
   event: KeyboardEvent,
 ): void {
-  if (!session.gameStarted) {
+  const action = getKeyboardAction(getInputContext(session), event.key);
+  if (action && handleInputAction(session, action)) {
     event.preventDefault();
+  }
+}
+
+export function handleInputAction(
+  session: GameSession,
+  action: InputAction,
+): boolean {
+  const context = getInputContext(session);
+  if (
+    !hasAction(KEYBOARD_CONTROLS.get(context), action) &&
+    !hasAction(GAMEPAD_CONTROLS.get(context), action)
+  ) {
+    return false;
+  }
+
+  if (action === "start") {
     startGame(session);
-    return;
+    return true;
   }
-  if (session.gameOver || !session.game) {
-    return;
+  if (action === "restart") {
+    startGame(session);
+    return true;
   }
-  if (handleHelpInput(session, event)) {
-    return;
+  if (action === "close") {
+    if (session.helpOpen) {
+      session.helpOpen = false;
+    } else if (session.lookCursor) {
+      session.lookCursor = undefined;
+    } else if (session.inventoryOpen) {
+      session.inventoryOpen = false;
+    }
+    renderGame(session);
+    return true;
   }
-  if (event.key.toLowerCase() === "h") {
-    event.preventDefault();
+  if (context === "help") {
+    return false;
+  }
+  if (context === "look" && isDirectionAction(action)) {
+    moveLookCursor(session, action);
+    return true;
+  }
+  if (context === "inventory") {
+    if (action === "inventory-previous" || action === "inventory-next") {
+      moveInventorySelection(session, action);
+      return true;
+    }
+    if (action === "confirm") {
+      useSelectedInventoryItem(session);
+      return true;
+    }
+    return false;
+  }
+  if (action === "help") {
     session.helpOpen = true;
     session.inventoryOpen = false;
     session.lookCursor = undefined;
-    session.renderer.showHelpScreen(session.game.gameTimeSeconds);
-    return;
+    session.renderer.showHelpScreen(session.game?.gameTimeSeconds ?? 0);
+    return true;
   }
-  if (handleEscape(session, event)) {
-    return;
+  if (action === "look") {
+    openLookMode(session);
+    return true;
   }
-  if (session.lookCursor) {
-    handleLookInput(session, event);
-    return;
+  if (action === "inventory") {
+    openInventory(session);
+    return true;
   }
-  if (session.inventoryOpen) {
-    handleInventoryInput(session, event);
-    return;
+  if (isTurnAction(action)) {
+    advanceTurn(session, action);
+    return true;
   }
-  if (event.key.toLowerCase() === "l") {
-    event.preventDefault();
-    const player = session.game.maps[session.game.currentMapId].player;
-    session.lookCursor = { x: player.x, y: player.y };
-    renderGame(session);
-    return;
+  return false;
+}
+
+function hasAction(
+  controls: ReadonlyMap<string, InputAction> | undefined,
+  action: InputAction,
+): boolean {
+  if (!controls) {
+    return false;
   }
-  if (event.key.toLowerCase() === "i") {
-    event.preventDefault();
-    session.inventoryOpen = true;
-    session.renderer.showInventoryScreen(
-      session.game.maps[session.game.currentMapId].player,
-      session.game.gameTimeSeconds,
-      session.game.inventory,
-    );
-    return;
-  }
-  handleTurnInput(session, event);
+  return [...controls.values()].includes(action);
 }
 
 export function handleHelpInput(
@@ -86,11 +364,11 @@ export function handleHelpInput(
   if (!session.helpOpen) {
     return false;
   }
-  event.preventDefault();
-  if (event.key === "Escape") {
-    session.helpOpen = false;
-    renderGame(session);
+  const action = getKeyboardAction("help", event.key);
+  if (!action || !handleInputAction(session, action)) {
+    return false;
   }
+  event.preventDefault();
   return true;
 }
 
@@ -101,14 +379,9 @@ export function handleEscape(
   if (event.key !== "Escape") {
     return false;
   }
-  if (session.lookCursor) {
+  const action = getKeyboardAction(getInputContext(session), event.key);
+  if (action && handleInputAction(session, action)) {
     event.preventDefault();
-    session.lookCursor = undefined;
-    renderGame(session);
-  } else if (session.inventoryOpen) {
-    event.preventDefault();
-    session.inventoryOpen = false;
-    renderGame(session);
   }
   return true;
 }
@@ -117,11 +390,48 @@ export function handleLookInput(
   session: GameSession,
   event: KeyboardEvent,
 ): void {
-  const direction = getDirection(event.key);
-  if (!direction || !session.game || !session.lookCursor) {
+  const action = getKeyboardAction("look", event.key);
+  if (action && handleInputAction(session, action)) {
+    event.preventDefault();
+  }
+}
+
+export function handleInventoryInput(
+  session: GameSession,
+  event: KeyboardEvent,
+): void {
+  const action = getKeyboardAction("inventory", event.key);
+  if (action && handleInputAction(session, action)) {
+    event.preventDefault();
+  }
+}
+
+export function handleTurnInput(
+  session: GameSession,
+  event: KeyboardEvent,
+): void {
+  const action = getKeyboardAction("gameplay", event.key);
+  if (action && handleInputAction(session, action)) {
+    event.preventDefault();
+  }
+}
+
+function openLookMode(session: GameSession): void {
+  if (!session.game) {
     return;
   }
-  event.preventDefault();
+  const player = session.game.maps[session.game.currentMapId].player;
+  session.lookCursor = { x: player.x, y: player.y };
+  renderGame(session);
+}
+
+function moveLookCursor(
+  session: GameSession,
+  direction: "up" | "down" | "left" | "right",
+): void {
+  if (!session.game || !session.lookCursor) {
+    return;
+  }
   const location = session.game.maps[session.game.currentMapId];
   const viewport = getViewportOffset(location.map, location.player);
   const nextPosition = {
@@ -143,42 +453,97 @@ export function handleLookInput(
   renderGame(session);
 }
 
-export function handleInventoryInput(
+function openInventory(session: GameSession): void {
+  if (!session.game) {
+    return;
+  }
+  session.inventoryOpen = true;
+  session.inventorySelection = 0;
+  renderInventory(session);
+}
+
+function moveInventorySelection(
   session: GameSession,
-  event: KeyboardEvent,
+  action: "inventory-previous" | "inventory-next",
 ): void {
   if (!session.game) {
     return;
   }
-  const key = event.key.toLowerCase();
-  if (key.length !== 1 || !/^[a-z]$/.test(key)) {
+  const itemCount = getInventoryEntries(session.game.inventory).length;
+  if (itemCount === 0) {
+    session.inventorySelection = 0;
+    renderInventory(session);
     return;
   }
-  const transition = advanceInventoryUse(session.game, key);
+  const offset = action === "inventory-previous" ? -1 : 1;
+  session.inventorySelection =
+    (session.inventorySelection + offset + itemCount) % itemCount;
+  renderInventory(session);
+}
+
+function useSelectedInventoryItem(session: GameSession): void {
+  if (!session.game) {
+    return;
+  }
+  const entry = getInventoryEntries(session.game.inventory)[
+    session.inventorySelection
+  ];
+  if (!entry) {
+    return;
+  }
+  const transition = advanceInventoryUse(session.game, entry.key);
   if (transition.events.length === 0) {
     return;
   }
-  event.preventDefault();
   session.game = transition.game;
   session.inventoryOpen = false;
+  session.inventorySelection = 0;
   session.eventBus.dispatch(transition.events);
 }
 
-export function handleTurnInput(
-  session: GameSession,
-  event: KeyboardEvent,
-): void {
+function advanceTurn(session: GameSession, action: TurnAction): void {
   if (!session.game) {
     return;
   }
-  const action = getTurnAction(event.key);
-  if (!action) {
+  const transition = advancePlayerTurn(session.game, action);
+  if (transition.events.length === 0) {
     return;
   }
-  event.preventDefault();
-  const transition = advancePlayerTurn(session.game, action);
   session.game = transition.game;
   session.eventBus.dispatch(transition.events);
+}
+
+function renderInventory(session: GameSession): void {
+  if (!session.game) {
+    return;
+  }
+  session.renderer.showInventoryScreen(
+    session.game.maps[session.game.currentMapId].player,
+    session.game.gameTimeSeconds,
+    session.game.inventory,
+    session.inventorySelection,
+  );
+}
+
+function isDirectionAction(
+  action: InputAction,
+): action is "up" | "down" | "left" | "right" {
+  return (
+    action === "up" ||
+    action === "down" ||
+    action === "left" ||
+    action === "right"
+  );
+}
+
+function isTurnAction(action: InputAction): action is TurnAction {
+  return (
+    isDirectionAction(action) ||
+    action === "wait" ||
+    action === "enter" ||
+    action === "ascend" ||
+    action === "contextual"
+  );
 }
 
 export function showDeathScreen(session: GameSession): void {
@@ -186,16 +551,10 @@ export function showDeathScreen(session: GameSession): void {
     return;
   }
   session.gameOver = true;
-  const response = session.renderer.showWindow(
-    `You died after ${session.game.turn} turns. Press r to restart.`,
-    ["r"],
+  session.renderer.showWindow(
+    `You died after ${session.game.turn} turns. Press Enter or Cross/A to restart.`,
     session.game.gameTimeSeconds,
   );
-  void response.then((key) => {
-    if (key.toLowerCase() === "r") {
-      startGame(session);
-    }
-  });
 }
 
 export function startGame(session: GameSession): void {
@@ -205,6 +564,7 @@ export function startGame(session: GameSession): void {
   session.log.add("Welcome to Vampire Amnesia", session.game.turn, "welcome");
   session.lookCursor = undefined;
   session.inventoryOpen = false;
+  session.inventorySelection = 0;
   session.helpOpen = false;
   session.gameOver = false;
   renderGame(session);

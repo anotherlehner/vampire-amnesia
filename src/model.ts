@@ -218,7 +218,12 @@ export interface GameMapState {
 }
 
 export type Direction = "up" | "down" | "left" | "right";
-export type TurnAction = Direction | "wait" | "enter" | "ascend";
+export type TurnAction =
+  | Direction
+  | "wait"
+  | "enter"
+  | "ascend"
+  | "contextual";
 
 export interface VampireAmnesia {
   start: (target: HTMLElement | string) => void;
@@ -239,4 +244,5 @@ export interface GameSession {
   helpOpen: boolean;
   gameStarted: boolean;
   inventoryOpen: boolean;
+  inventorySelection: number;
 }

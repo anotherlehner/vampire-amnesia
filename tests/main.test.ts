@@ -182,7 +182,7 @@ describe("turn advancement", () => {
     const game = createGameState();
     game.maps.forest.player = { ...game.maps.forest.player, x: 8, y: 8 };
 
-    const entered = advanceGame(game, "enter");
+    const entered = advanceGame(game, "contextual");
     const caveId = "cave:cave-test:0";
     const cave = entered.maps[caveId];
     const caveMap = cave.map;
@@ -193,13 +193,13 @@ describe("turn advancement", () => {
     expect(entered.mapStack).toEqual(["forest", caveId]);
     expect(cave.map.cells[cave.player.x][cave.player.y]).toBe(STAIRS_UP);
 
-    const returned = advanceGame(entered, "ascend");
+    const returned = advanceGame(entered, "contextual");
     expect(returned.currentMapId).toBe("forest");
     expect(returned.mapStack).toEqual(["forest"]);
     expect(returned.maps.forest.player).toMatchObject({ x: 8, y: 8 });
     expect(returned.maps[caveId].map).toBe(caveMap);
 
-    const revisited = advanceGame(returned, "enter");
+    const revisited = advanceGame(returned, "contextual");
     expect(revisited.currentMapId).toBe(caveId);
     expect(revisited.maps[caveId].map).toBe(caveMap);
     expect(revisited.maps[caveId].player).toEqual(cavePlayer);
@@ -221,7 +221,7 @@ describe("turn advancement", () => {
     cave.map.cells[downstairs.x][downstairs.y] = STAIRS_DOWN;
 
     const atStairs = advanceGame(entered, "right");
-    const descended = advanceGame(atStairs, "enter");
+    const descended = advanceGame(atStairs, "contextual");
     const deeperId = "cave:cave-test:1";
     const deeperMap = descended.maps[deeperId].map;
     expect(descended.currentMapId).toBe(deeperId);
@@ -232,14 +232,14 @@ describe("turn advancement", () => {
       ][descended.maps[deeperId].player.y],
     ).toBe(STAIRS_UP);
 
-    const returned = advanceGame(descended, "ascend");
+    const returned = advanceGame(descended, "contextual");
     expect(returned.currentMapId).toBe(caveId);
     expect(returned.maps[caveId].player).toMatchObject(downstairs);
     expect(returned.mapStack).toEqual(["forest", caveId]);
 
     const atUpStairs = advanceGame(returned, "left");
     const atDownStairs = advanceGame(atUpStairs, "right");
-    const revisited = advanceGame(atDownStairs, "enter");
+    const revisited = advanceGame(atDownStairs, "contextual");
     expect(revisited.currentMapId).toBe(deeperId);
     expect(revisited.maps[deeperId].map).toBe(deeperMap);
   });
@@ -319,5 +319,6 @@ describe("turn advancement", () => {
 
     expect(advancePlayerTurn(game, "enter")).toEqual({ game, events: [] });
     expect(advancePlayerTurn(game, "ascend")).toEqual({ game, events: [] });
+    expect(advancePlayerTurn(game, "contextual")).toEqual({ game, events: [] });
   });
 });
