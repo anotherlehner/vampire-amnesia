@@ -264,6 +264,27 @@ describe("createCreatures", () => {
     }
   });
 
+  it("does not place a creature on the player's cell in a full tiny map", () => {
+    const map: GameMap = {
+      width: 5,
+      height: 5,
+      cells: [
+        [WALL, WALL, WALL, WALL, WALL],
+        [WALL, FLOOR, WALL, WALL, WALL],
+        [WALL, WALL, FLOOR, FLOOR, WALL],
+        [WALL, FLOOR, FLOOR, WALL, WALL],
+        [WALL, WALL, WALL, WALL, WALL],
+      ],
+    };
+    const player = createPlayer(map);
+    const creatures = createCreatures(map, player, 1, () => 0.5);
+    const positions = creatures.map(({ x, y }) => `${x},${y}`);
+
+    expect(creatures).toHaveLength(4);
+    expect(new Set(positions).size).toBe(4);
+    expect(positions).not.toContain(`${player.x},${player.y}`);
+  });
+
   it("randomly assigns apes as hostile and records each creature's home", () => {
     const map = createTestMap();
     const player = createPlayer(map);

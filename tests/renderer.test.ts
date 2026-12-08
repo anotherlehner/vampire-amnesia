@@ -143,7 +143,7 @@ describe("drawGame", () => {
     drawWelcomeScreen(display, NIGHT_PALETTE);
 
     const renderedText = display.calls
-      .filter(({ y }) => [13, 14, 20].includes(y))
+      .filter(({ y }) => [13, 15, 20].includes(y))
       .map(({ glyph }) => glyph)
       .join("");
 

@@ -600,11 +600,12 @@ ${entries.join(",\n")}
     if (creaturesPerType === 0) {
       return [];
     }
+    const occupiedCells = /* @__PURE__ */ new Set([positionKey(player.x, player.y)]);
     const openCells = [];
     for (let x = 1; x < map.width - 1; x += 1) {
       for (let y = 1; y < map.height - 1; y += 1) {
         const cell = map.cells[x][y];
-        if (cell !== WALL && cell !== TREE && cell !== ROCK && cell !== CAVE_ENTRANCE && cell !== STAIRS_UP && cell !== STAIRS_DOWN && (x !== player.x || y !== player.y)) {
+        if (cell !== WALL && cell !== TREE && cell !== ROCK && cell !== CAVE_ENTRANCE && cell !== STAIRS_UP && cell !== STAIRS_DOWN && !occupiedCells.has(positionKey(x, y))) {
           openCells.push({ x, y });
         }
       }
@@ -618,8 +619,17 @@ ${entries.join(",\n")}
     let cellIndex = 0;
     for (const type of CREATURE_TYPES) {
       for (let count = 0; count < creaturesPerType; count += 1) {
-        const { x, y } = openCells[cellIndex];
+        let position = openCells[cellIndex];
+        while (position !== void 0 && occupiedCells.has(positionKey(position.x, position.y))) {
+          cellIndex += 1;
+          position = openCells[cellIndex];
+        }
+        if (position === void 0) {
+          throw new RangeError("Not enough open map cells to place all creatures.");
+        }
         cellIndex += 1;
+        const { x, y } = position;
+        occupiedCells.add(positionKey(x, y));
         const { aiType, ...creature } = type;
         creatures.push({
           ...creature,
@@ -637,6 +647,9 @@ ${entries.join(",\n")}
       }
     }
     return creatures;
+  }
+  function positionKey(x, y) {
+    return `${x},${y}`;
   }
   function shuffleCells(cells, random) {
     for (let index = cells.length - 1; index > 0; index -= 1) {
@@ -5115,7 +5128,7 @@ void main() {
   }
 
   // src/buildInfo.ts
-  var BUILD_NUMBER = 3;
+  var BUILD_NUMBER = 4;
 
   // src/palette.ts
   var DAY_PALETTE = {
