@@ -50,7 +50,11 @@ using an inventory item advance it by 10 seconds; when an action does multiple
 things, its time costs are added together. Blocked movement still takes the
 10-minute movement cost because the creature AI advances; invalid inventory
 selections do not advance the clock. Valid inventory use advances creature AI
-and the turn just like other actions. The player starts in a 100x100 forest
+and the turn just like other actions. The interface and forest use a dark
+purple nighttime palette and a bright, warm daytime palette. Colors blend
+gradually from 5:30-6:00 AM and from 5:30-6:00 PM, reaching the full daytime
+palette at 6:00 AM and the full nighttime palette at 6:00 PM. The player
+starts in a 100x100 forest
 with five randomly placed cave entrances. Stand on a
 `>` entrance and press `>` to enter; press `>` on a cave's down stair to descend
 when one is present. Stand on `<` and press `<` to return to the previous map.

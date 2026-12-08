@@ -26,12 +26,18 @@ import type {
 } from "./model";
 import { blocksMovementOrVision } from "./map";
 import { getLogMessageColor, LogMessage } from "./messageLog";
-import { CAVE_PALETTE, DAY_PALETTE, NIGHT_PALETTE } from "./palette";
+import {
+  CAVE_PALETTE,
+  DAY_PALETTE,
+  NIGHT_PALETTE,
+  interpolateGamePalette,
+} from "./palette";
 import type { ColorPair, GamePalette } from "./palette";
 
 const HEALTH_BAR_WIDTH = 10;
 const DAY_START_HOUR = 6;
 const NIGHT_START_HOUR = 18;
+const PALETTE_TRANSITION_SECONDS = 30 * 60;
 const PLAY_AREA_TOP = 1;
 const SEPARATOR_ROW = PLAY_AREA_TOP + VIEWPORT_HEIGHT;
 const LOG_START_ROW = SEPARATOR_ROW + 1;
@@ -519,17 +525,43 @@ export function formatGameTime(gameTimeSeconds: number): string {
   return `${String(hour12).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")} ${period}`;
 }
 
-function isDaytime(gameTimeSeconds: number): boolean {
-  const hour24 = Math.floor(getSecondsIntoDay(gameTimeSeconds) / 3600);
-  return hour24 >= DAY_START_HOUR && hour24 < NIGHT_START_HOUR;
-}
-
 export function getPaletteForGameTime(gameTimeSeconds: number): GamePalette {
-  return isDaytime(gameTimeSeconds) ? DAY_PALETTE : NIGHT_PALETTE;
+  const secondsIntoDay = getSecondsIntoDay(gameTimeSeconds);
+  const dayStart = DAY_START_HOUR * 60 * 60;
+  const nightStart = NIGHT_START_HOUR * 60 * 60;
+
+  if (secondsIntoDay >= dayStart && secondsIntoDay <= nightStart) {
+    if (secondsIntoDay < nightStart - PALETTE_TRANSITION_SECONDS) {
+      return DAY_PALETTE;
+    }
+    const dayAmount =
+      (nightStart - secondsIntoDay) / PALETTE_TRANSITION_SECONDS;
+    if (dayAmount === 0) {
+      return NIGHT_PALETTE;
+    }
+    if (dayAmount === 1) {
+      return DAY_PALETTE;
+    }
+    return interpolateGamePalette(NIGHT_PALETTE, DAY_PALETTE, dayAmount);
+  }
+
+  const dawnStart = dayStart - PALETTE_TRANSITION_SECONDS;
+  if (secondsIntoDay >= dawnStart && secondsIntoDay < dayStart) {
+    const dayAmount =
+      (secondsIntoDay - dawnStart) / PALETTE_TRANSITION_SECONDS;
+    if (dayAmount === 0) {
+      return NIGHT_PALETTE;
+    }
+    return interpolateGamePalette(NIGHT_PALETTE, DAY_PALETTE, dayAmount);
+  }
+
+  return NIGHT_PALETTE;
 }
 
 function getSecondsIntoDay(gameTimeSeconds: number): number {
-  return gameTimeSeconds % SECONDS_PER_DAY;
+  return (
+    (gameTimeSeconds % SECONDS_PER_DAY) + SECONDS_PER_DAY
+  ) % SECONDS_PER_DAY;
 }
 
 function drawTerrain(

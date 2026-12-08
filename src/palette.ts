@@ -58,66 +58,66 @@ export interface GamePalette {
 }
 
 export const DAY_PALETTE: GamePalette = {
-  screen: { foreground: "#ffffff", background: "#000000" },
+  screen: { foreground: "#2b1a0f", background: "#fff2c8" },
   window: {
-    border: "#404040",
-    foreground: "#000000",
-    background: "#808080",
+    border: "#aa6321",
+    foreground: "#2b1a0f",
+    background: "#ffe099",
   },
-  welcome: { foreground: "#ffffff", background: "#000000" },
-  panel: { foreground: "#ffffff", background: "#000000" },
+  welcome: { foreground: "#5c2d00", background: "#fff2c8" },
+  panel: { foreground: "#352116", background: "#fff2c8" },
   statusBar: {
-    foreground: "#1f1b16",
-    background: "#f4efe3",
-    clock: { foreground: "#000000", background: "#ffff00" },
+    foreground: "#2b1a0f",
+    background: "#ffe4a8",
+    clock: { foreground: "#342000", background: "#ffd45c" },
     health: {
       healthy: { foreground: "#000000", background: "#00aa00" },
       damaged: { foreground: "#000000", background: "#ff0000" },
     },
   },
   terrain: {
-    background: "#000000",
-    unseen: { foreground: "#000000", background: "#000000" },
+    background: "#fff0c2",
+    unseen: { foreground: "#fff0c2", background: "#fff0c2" },
     visible: {
-      [FLOOR]: "#5c4033",
-      [WALL]: "#808080",
-      [LOW_GRASS]: "#8bc34a",
-      [TALL_GRASS]: "#4caf50",
-      [SHRUB]: "#388e3c",
-      [TREE]: "#1b5e20",
-      [CAVE_ENTRANCE]: "#d4a72c",
-      [STAIRS_UP]: "#d6c6a5",
-      [STAIRS_DOWN]: "#a36b3c",
-      [ROCK]: "#777777",
+      [FLOOR]: "#895735",
+      [WALL]: "#6f6255",
+      [LOW_GRASS]: "#397f2c",
+      [TALL_GRASS]: "#28743a",
+      [SHRUB]: "#28643a",
+      [TREE]: "#194d2b",
+      [CAVE_ENTRANCE]: "#956100",
+      [STAIRS_UP]: "#8a6843",
+      [STAIRS_DOWN]: "#77431f",
+      [ROCK]: "#655e55",
     },
     explored: {
-      [FLOOR]: "#241914",
-      [WALL]: "#333333",
-      [LOW_GRASS]: "#374e1d",
-      [TALL_GRASS]: "#1e4620",
-      [SHRUB]: "#163818",
-      [TREE]: "#0a250c",
-      [CAVE_ENTRANCE]: "#4e3e12",
-      [STAIRS_UP]: "#494235",
-      [STAIRS_DOWN]: "#422a18",
-      [ROCK]: "#303030",
+      [FLOOR]: "#b78a64",
+      [WALL]: "#9a8a79",
+      [LOW_GRASS]: "#78a14d",
+      [TALL_GRASS]: "#60956b",
+      [SHRUB]: "#58825d",
+      [TREE]: "#446f50",
+      [CAVE_ENTRANCE]: "#b68a35",
+      [STAIRS_UP]: "#aa9272",
+      [STAIRS_DOWN]: "#a06d45",
+      [ROCK]: "#91887b",
     },
   },
   entities: {
-    player: { foreground: "#ffffff", background: "#000000" },
-    creature: { foreground: "#ffffff", background: "#000000" },
-    item: { foreground: "#ffd54f", background: "#000000" },
+    player: { foreground: "#24170f", background: "#fff0c2" },
+    creature: { foreground: "#5b285d", background: "#fff0c2" },
+    item: { foreground: "#765000", background: "#fff0c2" },
   },
-  cursor: { foreground: "#000000", background: "#ffffff" },
-  separator: { foreground: "#ffffff", background: "#000000" },
+  cursor: { foreground: "#fff7dc", background: "#5b285d" },
+  separator: { foreground: "#70421f", background: "#fff2c8" },
   messages: {
-    background: "#000000",
-    bright: "#ffffff",
-    dim: "#a0a0a0",
-    dimmest: "#606060",
-    welcome: "#0000ff",
-    combat: "#ffa500",
-    damage: "#ff0000",
+    background: "#fff2c8",
+    bright: "#2b1a0f",
+    dim: "#69584a",
+    dimmest: "#928171",
+    welcome: "#2753a0",
+    combat: "#9b4b00",
+    damage: "#b5212b",
   },
 };
 
@@ -220,3 +220,242 @@ export const CAVE_PALETTE: Pick<GamePalette, "terrain" | "entities"> = {
     item: { foreground: "#d8c59d", background: "#11100f" },
   },
 };
+
+function interpolateHexColor(
+  from: string,
+  to: string,
+  amount: number,
+): string {
+  const channels = [1, 3, 5].map((offset) => {
+    const fromChannel = Number.parseInt(from.slice(offset, offset + 2), 16);
+    const toChannel = Number.parseInt(to.slice(offset, offset + 2), 16);
+    return Math.round(fromChannel + (toChannel - fromChannel) * amount)
+      .toString(16)
+      .padStart(2, "0");
+  });
+  return `#${channels.join("")}`;
+}
+
+function interpolateColorPair(
+  from: ColorPair,
+  to: ColorPair,
+  amount: number,
+): ColorPair {
+  return {
+    foreground: interpolateHexColor(from.foreground, to.foreground, amount),
+    background: interpolateHexColor(from.background, to.background, amount),
+  };
+}
+
+export function interpolateGamePalette(
+  from: GamePalette,
+  to: GamePalette,
+  amount: number,
+): GamePalette {
+  return {
+    screen: interpolateColorPair(from.screen, to.screen, amount),
+    window: {
+      border: interpolateHexColor(from.window.border, to.window.border, amount),
+      foreground: interpolateHexColor(
+        from.window.foreground,
+        to.window.foreground,
+        amount,
+      ),
+      background: interpolateHexColor(
+        from.window.background,
+        to.window.background,
+        amount,
+      ),
+    },
+    welcome: interpolateColorPair(from.welcome, to.welcome, amount),
+    panel: interpolateColorPair(from.panel, to.panel, amount),
+    statusBar: {
+      ...interpolateColorPair(from.statusBar, to.statusBar, amount),
+      clock: interpolateColorPair(
+        from.statusBar.clock,
+        to.statusBar.clock,
+        amount,
+      ),
+      health: {
+        healthy: interpolateColorPair(
+          from.statusBar.health.healthy,
+          to.statusBar.health.healthy,
+          amount,
+        ),
+        damaged: interpolateColorPair(
+          from.statusBar.health.damaged,
+          to.statusBar.health.damaged,
+          amount,
+        ),
+      },
+    },
+    terrain: {
+      background: interpolateHexColor(
+        from.terrain.background,
+        to.terrain.background,
+        amount,
+      ),
+      unseen: interpolateColorPair(
+        from.terrain.unseen,
+        to.terrain.unseen,
+        amount,
+      ),
+      visible: {
+        [FLOOR]: interpolateHexColor(
+          from.terrain.visible[FLOOR],
+          to.terrain.visible[FLOOR],
+          amount,
+        ),
+        [WALL]: interpolateHexColor(
+          from.terrain.visible[WALL],
+          to.terrain.visible[WALL],
+          amount,
+        ),
+        [LOW_GRASS]: interpolateHexColor(
+          from.terrain.visible[LOW_GRASS],
+          to.terrain.visible[LOW_GRASS],
+          amount,
+        ),
+        [TALL_GRASS]: interpolateHexColor(
+          from.terrain.visible[TALL_GRASS],
+          to.terrain.visible[TALL_GRASS],
+          amount,
+        ),
+        [SHRUB]: interpolateHexColor(
+          from.terrain.visible[SHRUB],
+          to.terrain.visible[SHRUB],
+          amount,
+        ),
+        [TREE]: interpolateHexColor(
+          from.terrain.visible[TREE],
+          to.terrain.visible[TREE],
+          amount,
+        ),
+        [CAVE_ENTRANCE]: interpolateHexColor(
+          from.terrain.visible[CAVE_ENTRANCE],
+          to.terrain.visible[CAVE_ENTRANCE],
+          amount,
+        ),
+        [STAIRS_UP]: interpolateHexColor(
+          from.terrain.visible[STAIRS_UP],
+          to.terrain.visible[STAIRS_UP],
+          amount,
+        ),
+        [STAIRS_DOWN]: interpolateHexColor(
+          from.terrain.visible[STAIRS_DOWN],
+          to.terrain.visible[STAIRS_DOWN],
+          amount,
+        ),
+        [ROCK]: interpolateHexColor(
+          from.terrain.visible[ROCK],
+          to.terrain.visible[ROCK],
+          amount,
+        ),
+      },
+      explored: {
+        [FLOOR]: interpolateHexColor(
+          from.terrain.explored[FLOOR],
+          to.terrain.explored[FLOOR],
+          amount,
+        ),
+        [WALL]: interpolateHexColor(
+          from.terrain.explored[WALL],
+          to.terrain.explored[WALL],
+          amount,
+        ),
+        [LOW_GRASS]: interpolateHexColor(
+          from.terrain.explored[LOW_GRASS],
+          to.terrain.explored[LOW_GRASS],
+          amount,
+        ),
+        [TALL_GRASS]: interpolateHexColor(
+          from.terrain.explored[TALL_GRASS],
+          to.terrain.explored[TALL_GRASS],
+          amount,
+        ),
+        [SHRUB]: interpolateHexColor(
+          from.terrain.explored[SHRUB],
+          to.terrain.explored[SHRUB],
+          amount,
+        ),
+        [TREE]: interpolateHexColor(
+          from.terrain.explored[TREE],
+          to.terrain.explored[TREE],
+          amount,
+        ),
+        [CAVE_ENTRANCE]: interpolateHexColor(
+          from.terrain.explored[CAVE_ENTRANCE],
+          to.terrain.explored[CAVE_ENTRANCE],
+          amount,
+        ),
+        [STAIRS_UP]: interpolateHexColor(
+          from.terrain.explored[STAIRS_UP],
+          to.terrain.explored[STAIRS_UP],
+          amount,
+        ),
+        [STAIRS_DOWN]: interpolateHexColor(
+          from.terrain.explored[STAIRS_DOWN],
+          to.terrain.explored[STAIRS_DOWN],
+          amount,
+        ),
+        [ROCK]: interpolateHexColor(
+          from.terrain.explored[ROCK],
+          to.terrain.explored[ROCK],
+          amount,
+        ),
+      },
+    },
+    entities: {
+      player: interpolateColorPair(
+        from.entities.player,
+        to.entities.player,
+        amount,
+      ),
+      creature: interpolateColorPair(
+        from.entities.creature,
+        to.entities.creature,
+        amount,
+      ),
+      item: interpolateColorPair(from.entities.item, to.entities.item, amount),
+    },
+    cursor: interpolateColorPair(from.cursor, to.cursor, amount),
+    separator: interpolateColorPair(from.separator, to.separator, amount),
+    messages: {
+      background: interpolateHexColor(
+        from.messages.background,
+        to.messages.background,
+        amount,
+      ),
+      bright: interpolateHexColor(
+        from.messages.bright,
+        to.messages.bright,
+        amount,
+      ),
+      dim: interpolateHexColor(
+        from.messages.dim,
+        to.messages.dim,
+        amount,
+      ),
+      dimmest: interpolateHexColor(
+        from.messages.dimmest,
+        to.messages.dimmest,
+        amount,
+      ),
+      welcome: interpolateHexColor(
+        from.messages.welcome,
+        to.messages.welcome,
+        amount,
+      ),
+      combat: interpolateHexColor(
+        from.messages.combat,
+        to.messages.combat,
+        amount,
+      ),
+      damage: interpolateHexColor(
+        from.messages.damage,
+        to.messages.damage,
+        amount,
+      ),
+    },
+  };
+}

@@ -69,7 +69,7 @@ function createTestMap(width = 100, height = 100): GameMap {
 }
 
 describe("drawGame", () => {
-  it("draws centered text in a bordered gray window", () => {
+  it("draws centered text in a bordered daytime window", () => {
     const display = new RecordingDisplay();
     drawWindow(display, "You died. Press r to restart.", DAY_PALETTE);
 
@@ -91,9 +91,11 @@ describe("drawGame", () => {
 
     expect(firstRow.map(({ glyph }) => glyph).join("")).toMatch(/^\+-+\+$/);
     expect(text).toContain("You died. Press r to restart.");
-    expect(firstRow.every(({ background }) => background === "#808080")).toBe(
-      true,
-    );
+    expect(
+      firstRow.every(
+        ({ background }) => background === DAY_PALETTE.window.background,
+      ),
+    ).toBe(true);
     expect(rows.size).toBe(3);
   });
 
@@ -226,7 +228,7 @@ describe("drawGame", () => {
     );
   });
 
-  it("uses yellow for daytime and purple for nighttime", () => {
+  it("uses the configured daytime and nighttime palettes", () => {
     const display = new RecordingDisplay();
     const player = createPlayer(createTestMap());
     const clockBackgroundAt = (gameTimeSeconds: number): string | undefined => {
@@ -238,10 +240,82 @@ describe("drawGame", () => {
     };
 
     expect(clockBackgroundAt(20 * 60 * 60)).toBe("#800080");
-    expect(clockBackgroundAt(6 * 60 * 60)).toBe("#ffff00");
+    expect(clockBackgroundAt(6 * 60 * 60)).toBe(
+      DAY_PALETTE.statusBar.clock.background,
+    );
     expect(clockBackgroundAt(18 * 60 * 60)).toBe("#800080");
     expect(getPaletteForGameTime(6 * 60 * 60)).toBe(DAY_PALETTE);
     expect(getPaletteForGameTime(20 * 60 * 60)).toBe(NIGHT_PALETTE);
+  });
+
+  it("smoothly transitions for 30 minutes before dawn and dusk", () => {
+    const secondsAt = (hour: number, minutes = 0): number =>
+      (hour * 60 + minutes) * 60;
+    const brightness = (color: string): number => {
+      const red = Number.parseInt(color.slice(1, 3), 16);
+      const green = Number.parseInt(color.slice(3, 5), 16);
+      const blue = Number.parseInt(color.slice(5, 7), 16);
+      return red * 0.2126 + green * 0.7152 + blue * 0.0722;
+    };
+
+    expect(getPaletteForGameTime(secondsAt(5, 29))).toBe(NIGHT_PALETTE);
+    expect(getPaletteForGameTime(secondsAt(5, 30))).toBe(NIGHT_PALETTE);
+    expect(getPaletteForGameTime(secondsAt(6))).toBe(DAY_PALETTE);
+    expect(getPaletteForGameTime(secondsAt(17, 30))).toBe(DAY_PALETTE);
+    expect(getPaletteForGameTime(secondsAt(18))).toBe(NIGHT_PALETTE);
+    expect(getPaletteForGameTime(secondsAt(30))).toBe(DAY_PALETTE);
+
+    const dawn = getPaletteForGameTime(secondsAt(5, 45));
+    const dusk = getPaletteForGameTime(secondsAt(17, 45));
+    expect(dawn).toEqual(dusk);
+    expect(dawn.screen.background).toBe("#847c6d");
+    expect(dawn).not.toBe(NIGHT_PALETTE);
+    expect(dawn).not.toBe(DAY_PALETTE);
+
+    const dawnBrightness = [35, 45, 55].map((minutes) =>
+      brightness(
+        getPaletteForGameTime(secondsAt(5, minutes)).screen.background,
+      )
+    );
+    const duskBrightness = [35, 45, 55].map((minutes) =>
+      brightness(
+        getPaletteForGameTime(secondsAt(17, minutes)).screen.background,
+      )
+    );
+    expect(dawnBrightness[0]).toBeLessThan(dawnBrightness[1]);
+    expect(dawnBrightness[1]).toBeLessThan(dawnBrightness[2]);
+    expect(duskBrightness[0]).toBeGreaterThan(duskBrightness[1]);
+    expect(duskBrightness[1]).toBeGreaterThan(duskBrightness[2]);
+  });
+
+  it("renders the blended palette throughout the interface", () => {
+    const display = new RecordingDisplay();
+    const player = createPlayer(createTestMap());
+    const gameTimeSeconds = 5 * 60 * 60 + 45 * 60;
+    const palette = getPaletteForGameTime(gameTimeSeconds);
+
+    drawInventoryScreen(display, player, gameTimeSeconds, [
+      { name: "health potion", glyph: "!", x: 0, y: 0 },
+    ]);
+
+    expect(
+      display.calls
+        .filter(({ x, y }) => x === 0 && y === 0)
+        .slice(-1)[0],
+    ).toMatchObject({
+      foreground: palette.statusBar.foreground,
+      background: palette.statusBar.background,
+    });
+    expect(
+      display.calls
+        .filter(({ x, y }) => x === "TIME: ".length && y === 0)
+        .slice(-1)[0]?.background,
+    ).toBe(palette.statusBar.clock.background);
+    expect(
+      display.calls
+        .filter(({ x, y }) => x === 0 && y === 3)
+        .slice(-1)[0]?.background,
+    ).toBe(palette.cursor.background);
   });
 
   it("draws the HUD, terrain, player, and four log rows", () => {
@@ -817,6 +891,7 @@ describe("drawGame", () => {
 
     const night = renderWorld(20 * 60 * 60);
     const day = renderWorld(6 * 60 * 60);
+    const dawn = renderWorld(5 * 60 * 60 + 45 * 60);
 
     expect(CAVE_FIELD_OF_VIEW_RADIUS).toBe(FIELD_OF_VIEW_RADIUS / 2);
     expect(night.terrain).toMatchObject({
@@ -851,6 +926,9 @@ describe("drawGame", () => {
     );
     expect(night.status?.background).toBe(NIGHT_PALETTE.statusBar.background);
     expect(day.status?.background).toBe(DAY_PALETTE.statusBar.background);
+    expect(dawn.status?.background).toBe(
+      getPaletteForGameTime(5 * 60 * 60 + 45 * 60).statusBar.background,
+    );
     expect({
       terrain: night.terrain,
       downStairs: night.downStairs,
@@ -870,6 +948,11 @@ describe("drawGame", () => {
       mushroom: day.mushroom,
       visibleEdge: day.visibleEdge,
     });
+    expect(dawn.terrain).toEqual(day.terrain);
+    expect(dawn.player).toEqual(day.player);
+    expect(dawn.creature).toEqual(day.creature);
+    expect(dawn.status?.background).not.toBe(day.status?.background);
+    expect(dawn.status?.background).not.toBe(night.status?.background);
     expect(night.status?.background).not.toBe(day.status?.background);
   });
 });
