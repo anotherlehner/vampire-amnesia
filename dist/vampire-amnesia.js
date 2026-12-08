@@ -17,6 +17,16 @@
   var ROCK = 9;
   var CELLULAR_CREATURES_PER_TYPE = 10;
   var PLAYER_ATTACK_DAMAGE = 5;
+  var GAME_START_TIME_SECONDS = 20 * 60 * 60;
+  var SECONDS_PER_DAY = 24 * 60 * 60;
+  var ACTION_TIME_SECONDS = {
+    move: 10 * 60,
+    combat: 10,
+    pickup: 10,
+    wait: 10 * 60,
+    mapTransition: 10 * 60,
+    useInventoryItem: 10
+  };
   var CREATURE_TYPES = [
     {
       glyph: "m",
@@ -4314,11 +4324,13 @@ void main() {
       mapStack: [forest.id],
       maps: { [forest.id]: forest },
       inventory: [],
-      turn: 1
+      turn: 1,
+      gameTimeSeconds: GAME_START_TIME_SECONDS
     };
   }
   function advancePlayerTurn(game, action) {
     let turnState = game;
+    let actionTimeSeconds = 0;
     if (action === "enter") {
       const current = game.maps[game.currentMapId];
       const entered = current.map.environment === "cave" ? descendCave(game) : enterCave(game);
@@ -4326,24 +4338,70 @@ void main() {
         return { game, events: [] };
       }
       turnState = entered;
+      actionTimeSeconds = ACTION_TIME_SECONDS.mapTransition;
     } else if (action === "ascend") {
       const ascended = ascendMap(game);
       if (!ascended) {
         return { game, events: [] };
       }
       turnState = ascended;
+      actionTimeSeconds = ACTION_TIME_SECONDS.mapTransition;
     }
     const location = turnState.maps[turnState.currentMapId];
     const direction = action === "up" || action === "down" || action === "left" || action === "right" ? action : null;
     const result = direction ? movePlayer(location.player, location.map, direction, location.creatures) : { player: location.player, creatures: location.creatures };
-    const pickup = pickUpItemsAtPosition(result.player, location.groundItems);
+    if (result.combatDamage) {
+      actionTimeSeconds = ACTION_TIME_SECONDS.combat;
+    } else if (action === "wait" || action === null) {
+      actionTimeSeconds = ACTION_TIME_SECONDS.wait;
+    } else if (direction) {
+      actionTimeSeconds = ACTION_TIME_SECONDS.move;
+    }
+    return completePlayerTurn(
+      game,
+      turnState,
+      result,
+      turnState.inventory,
+      actionTimeSeconds
+    );
+  }
+  function advanceInventoryUse(game, key) {
+    const turn = game.turn + 1;
+    const location = game.maps[game.currentMapId];
+    const result = useInventoryItem(
+      location.player,
+      game.inventory,
+      key,
+      turn
+    );
+    if (!result) {
+      return { game, events: [] };
+    }
+    return completePlayerTurn(
+      game,
+      game,
+      {
+        player: result.player,
+        creatures: location.creatures
+      },
+      result.inventory,
+      ACTION_TIME_SECONDS.useInventoryItem,
+      result.events
+    );
+  }
+  function completePlayerTurn(originalGame, turnState, playerTurn, inventory, actionTimeSeconds, initialEvents = []) {
+    const location = turnState.maps[turnState.currentMapId];
+    const pickup = pickUpItemsAtPosition(
+      playerTurn.player,
+      location.groundItems
+    );
     const turn = turnState.turn + 1;
     const creatureTurn = takeCreatureTurns(
       location.map,
-      result.player,
-      result.creatures,
+      playerTurn.player,
+      playerTurn.creatures,
       Math.random,
-      result.attackedCreatureAI
+      playerTurn.attackedCreatureAI
     );
     const nextGame = {
       ...turnState,
@@ -4356,36 +4414,37 @@ void main() {
           groundItems: pickup.remainingItems
         }
       },
-      inventory: [...turnState.inventory, ...pickup.pickedUp],
-      turn
+      inventory: [...inventory, ...pickup.pickedUp],
+      turn,
+      gameTimeSeconds: turnState.gameTimeSeconds + actionTimeSeconds + pickup.pickedUp.length * ACTION_TIME_SECONDS.pickup
     };
-    const events = [];
-    if (game.currentMapId !== nextGame.currentMapId) {
+    const events = [...initialEvents];
+    if (originalGame.currentMapId !== nextGame.currentMapId) {
       events.push({
         type: "map-changed",
-        fromMapId: game.currentMapId,
+        fromMapId: originalGame.currentMapId,
         toMapId: nextGame.currentMapId,
         turn
       });
     }
-    if (result.player.x !== location.player.x || result.player.y !== location.player.y) {
+    if (playerTurn.player.x !== location.player.x || playerTurn.player.y !== location.player.y) {
       events.push({
         type: "player-moved",
         from: { x: location.player.x, y: location.player.y },
-        to: { x: result.player.x, y: result.player.y },
+        to: { x: playerTurn.player.x, y: playerTurn.player.y },
         turn
       });
     }
     for (const item of pickup.pickedUp) {
       events.push({ type: "item-picked-up", itemName: item.name, turn });
     }
-    if (result.combatDamage) {
+    if (playerTurn.combatDamage) {
       const {
         creatureName,
         damageToCreature,
         damageToPlayer,
         creatureDied
-      } = result.combatDamage;
+      } = playerTurn.combatDamage;
       events.push({
         type: "player-attacked-creature",
         creatureName,
@@ -4397,20 +4456,20 @@ void main() {
         events.push({ type: "creature-died", creatureName, turn });
       }
     }
-    for (const action2 of creatureTurn.actions) {
-      if (action2.type === "move") {
+    for (const action of creatureTurn.actions) {
+      if (action.type === "move") {
         events.push({
           type: "creature-moved",
-          creatureName: action2.creatureName,
-          from: action2.from,
-          to: action2.to,
+          creatureName: action.creatureName,
+          from: action.from,
+          to: action.to,
           turn
         });
       } else {
         events.push({
           type: "creature-attacked-player",
-          creatureName: action2.creatureName,
-          damage: action2.damage,
+          creatureName: action.creatureName,
+          damage: action.damage,
           turn
         });
       }
@@ -4800,9 +4859,6 @@ void main() {
 
   // src/renderer.ts
   var HEALTH_BAR_WIDTH = 10;
-  var GAME_START_TIME_SECONDS = 20 * 60 * 60;
-  var GAME_SECONDS_PER_TURN = 10;
-  var SECONDS_PER_DAY = 24 * 60 * 60;
   var DAY_START_HOUR = 6;
   var NIGHT_START_HOUR = 18;
   var PLAY_AREA_TOP = 1;
@@ -4863,10 +4919,19 @@ void main() {
         }
         drawGame(display, state, state.exploredCells ?? exploredCells);
       },
-      showWindow: (text, responseKeys, turn) => showWindow(display, canvas, text, responseKeys, getPaletteForTurn(turn)),
-      showHelpScreen: (turn) => drawHelpScreen(display, turn),
-      showWelcomeScreen: () => drawWelcomeScreen(display, getPaletteForTurn(1)),
-      showInventoryScreen: (player, turn, items) => drawInventoryScreen(display, player, turn, items)
+      showWindow: (text, responseKeys, gameTimeSeconds) => showWindow(
+        display,
+        canvas,
+        text,
+        responseKeys,
+        getPaletteForGameTime(gameTimeSeconds)
+      ),
+      showHelpScreen: (gameTimeSeconds) => drawHelpScreen(display, gameTimeSeconds),
+      showWelcomeScreen: () => drawWelcomeScreen(
+        display,
+        getPaletteForGameTime(GAME_START_TIME_SECONDS)
+      ),
+      showInventoryScreen: (player, gameTimeSeconds, items) => drawInventoryScreen(display, player, gameTimeSeconds, items)
     };
   }
   function drawWindow(display, text, palette) {
@@ -4953,8 +5018,8 @@ void main() {
     drawCenteredRow(display, 13, "WELCOME TO VAMPIRE AMNESIA", palette.welcome);
     drawCenteredRow(display, 20, "Press any key to start", palette.welcome);
   }
-  function drawHelpScreen(display, turn) {
-    const palette = getPaletteForTurn(turn);
+  function drawHelpScreen(display, gameTimeSeconds) {
+    const palette = getPaletteForGameTime(gameTimeSeconds);
     clearScreen(display, palette);
     drawRow(
       display,
@@ -4993,10 +5058,10 @@ void main() {
       );
     });
   }
-  function drawInventoryScreen(display, player, turn, items) {
-    const palette = getPaletteForTurn(turn);
+  function drawInventoryScreen(display, player, gameTimeSeconds, items) {
+    const palette = getPaletteForGameTime(gameTimeSeconds);
     clearScreen(display, palette);
-    drawPlayerStatusBar(display, player, turn, palette);
+    drawPlayerStatusBar(display, player, gameTimeSeconds, palette);
     drawRow(
       display,
       1,
@@ -5023,7 +5088,7 @@ void main() {
   }
   function drawGame(display, state, exploredCells = /* @__PURE__ */ new Set()) {
     const { map, player, lookCursor } = state;
-    const uiPalette = getPaletteForTurn(state.turn);
+    const uiPalette = getPaletteForGameTime(state.gameTimeSeconds);
     const palette = map.environment === "cave" ? { ...uiPalette, ...CAVE_PALETTE } : uiPalette;
     const visibleCells = findVisibleCells(
       map,
@@ -5089,10 +5154,15 @@ void main() {
       );
       return;
     }
-    drawPlayerStatusBar(display, state.player, state.turn, palette);
+    drawPlayerStatusBar(
+      display,
+      state.player,
+      state.gameTimeSeconds,
+      palette
+    );
   }
-  function drawPlayerStatusBar(display, player, turn, palette) {
-    const clock = formatGameTime(turn);
+  function drawPlayerStatusBar(display, player, gameTimeSeconds, palette) {
+    const clock = formatGameTime(gameTimeSeconds);
     const statusText = `TIME: ${clock}          HP: `;
     drawRow(
       display,
@@ -5140,8 +5210,8 @@ void main() {
       );
     }
   }
-  function formatGameTime(turn) {
-    const secondsIntoDay = getSecondsIntoDay(turn);
+  function formatGameTime(gameTimeSeconds) {
+    const secondsIntoDay = getSecondsIntoDay(gameTimeSeconds);
     const hour24 = Math.floor(secondsIntoDay / 3600);
     const hour12 = hour24 % 12 || 12;
     const minutes = Math.floor(secondsIntoDay % 3600 / 60);
@@ -5149,15 +5219,15 @@ void main() {
     const period = hour24 < 12 ? "AM" : "PM";
     return `${String(hour12).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")} ${period}`;
   }
-  function isDaytime(turn) {
-    const hour24 = Math.floor(getSecondsIntoDay(turn) / 3600);
+  function isDaytime(gameTimeSeconds) {
+    const hour24 = Math.floor(getSecondsIntoDay(gameTimeSeconds) / 3600);
     return hour24 >= DAY_START_HOUR && hour24 < NIGHT_START_HOUR;
   }
-  function getPaletteForTurn(turn) {
-    return isDaytime(turn) ? DAY_PALETTE : NIGHT_PALETTE;
+  function getPaletteForGameTime(gameTimeSeconds) {
+    return isDaytime(gameTimeSeconds) ? DAY_PALETTE : NIGHT_PALETTE;
   }
-  function getSecondsIntoDay(turn) {
-    return (GAME_START_TIME_SECONDS + (turn - 1) * GAME_SECONDS_PER_TURN) % SECONDS_PER_DAY;
+  function getSecondsIntoDay(gameTimeSeconds) {
+    return gameTimeSeconds % SECONDS_PER_DAY;
   }
   function drawTerrain(display, map, viewport, visibleCells, exploredCells, palette) {
     for (let x = 0; x < VIEWPORT_WIDTH; x += 1) {
@@ -5410,7 +5480,7 @@ void main() {
       session.helpOpen = true;
       session.inventoryOpen = false;
       session.lookCursor = void 0;
-      session.renderer.showHelpScreen(session.game.turn);
+      session.renderer.showHelpScreen(session.game.gameTimeSeconds);
       return;
     }
     if (handleEscape(session, event)) {
@@ -5436,7 +5506,7 @@ void main() {
       session.inventoryOpen = true;
       session.renderer.showInventoryScreen(
         session.game.maps[session.game.currentMapId].player,
-        session.game.turn,
+        session.game.gameTimeSeconds,
         session.game.inventory
       );
       return;
@@ -5503,28 +5573,14 @@ void main() {
     if (key.length !== 1 || !/^[a-z]$/.test(key)) {
       return;
     }
-    const game = session.game;
-    const location = game.maps[game.currentMapId];
-    const result = useInventoryItem(
-      location.player,
-      game.inventory,
-      key,
-      game.turn
-    );
-    if (!result) {
+    const transition = advanceInventoryUse(session.game, key);
+    if (transition.events.length === 0) {
       return;
     }
     event.preventDefault();
-    session.game = {
-      ...game,
-      maps: {
-        ...game.maps,
-        [location.id]: { ...location, player: result.player }
-      },
-      inventory: result.inventory
-    };
+    session.game = transition.game;
     session.inventoryOpen = false;
-    session.eventBus.dispatch(result.events);
+    session.eventBus.dispatch(transition.events);
   }
   function handleTurnInput(session, event) {
     if (!session.game) {
@@ -5547,7 +5603,7 @@ void main() {
     const response = session.renderer.showWindow(
       `You died after ${session.game.turn} turns. Press r to restart.`,
       ["r"],
-      session.game.turn
+      session.game.gameTimeSeconds
     );
     void response.then((key) => {
       if (key.toLowerCase() === "r") {
@@ -5582,6 +5638,7 @@ void main() {
         LOG_LINE_COUNT
       ),
       lookCursor: session.lookCursor,
+      gameTimeSeconds: session.game.gameTimeSeconds,
       turn: session.game.turn
     });
   }

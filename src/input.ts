@@ -1,11 +1,11 @@
 import { VIEWPORT_HEIGHT, VIEWPORT_WIDTH } from "./constants";
 import {
+  advanceInventoryUse,
   advancePlayerTurn,
   createGameState,
   getDirection,
   getTurnAction,
   getViewportOffset,
-  useInventoryItem,
 } from "./game";
 import { MessageLog, logGameEvent } from "./messageLog";
 import type { GameSession } from "./model";
@@ -45,7 +45,7 @@ export function handleKeyDown(
     session.helpOpen = true;
     session.inventoryOpen = false;
     session.lookCursor = undefined;
-    session.renderer.showHelpScreen(session.game.turn);
+    session.renderer.showHelpScreen(session.game.gameTimeSeconds);
     return;
   }
   if (handleEscape(session, event)) {
@@ -71,7 +71,7 @@ export function handleKeyDown(
     session.inventoryOpen = true;
     session.renderer.showInventoryScreen(
       session.game.maps[session.game.currentMapId].player,
-      session.game.turn,
+      session.game.gameTimeSeconds,
       session.game.inventory,
     );
     return;
@@ -154,28 +154,14 @@ export function handleInventoryInput(
   if (key.length !== 1 || !/^[a-z]$/.test(key)) {
     return;
   }
-  const game = session.game;
-  const location = game.maps[game.currentMapId];
-  const result = useInventoryItem(
-    location.player,
-    game.inventory,
-    key,
-    game.turn,
-  );
-  if (!result) {
+  const transition = advanceInventoryUse(session.game, key);
+  if (transition.events.length === 0) {
     return;
   }
   event.preventDefault();
-  session.game = {
-    ...game,
-    maps: {
-      ...game.maps,
-      [location.id]: { ...location, player: result.player },
-    },
-    inventory: result.inventory,
-  };
+  session.game = transition.game;
   session.inventoryOpen = false;
-  session.eventBus.dispatch(result.events);
+  session.eventBus.dispatch(transition.events);
 }
 
 export function handleTurnInput(
@@ -203,7 +189,7 @@ export function showDeathScreen(session: GameSession): void {
   const response = session.renderer.showWindow(
     `You died after ${session.game.turn} turns. Press r to restart.`,
     ["r"],
-    session.game.turn,
+    session.game.gameTimeSeconds,
   );
   void response.then((key) => {
     if (key.toLowerCase() === "r") {
@@ -240,6 +226,7 @@ export function renderGame(session: GameSession): void {
       LOG_LINE_COUNT,
     ),
     lookCursor: session.lookCursor,
+    gameTimeSeconds: session.game.gameTimeSeconds,
     turn: session.game.turn,
   });
 }

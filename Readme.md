@@ -40,7 +40,14 @@ automatically when you walk over them. Inventory items are listed alphabetically
 with letter shortcuts; press an item's letter to use it. Health potions restore
 10 HP, up to the player's maximum. Mushrooms found in caves are also picked up
 automatically and stored in inventory, but have no effect yet. The player
-starts in a 100x100 forest with five randomly placed cave entrances. Stand on a
+starts at 8:00 PM. Moving one cell, waiting, and using cave stairs each advances
+the clock by 10 minutes. Attacking, automatically picking up each item, and
+using an inventory item advance it by 10 seconds; when an action does multiple
+things, its time costs are added together. Blocked movement still takes the
+10-minute movement cost because the creature AI advances; invalid inventory
+selections do not advance the clock. Valid inventory use advances creature AI
+and the turn just like other actions. The player starts in a 100x100 forest
+with five randomly placed cave entrances. Stand on a
 `>` entrance and press `>` to enter; press `>` on a cave's down stair to descend
 when one is present. Stand on `<` and press `<` to return to the previous map.
 New 60x35 cave levels are generated on first entry and retained for future

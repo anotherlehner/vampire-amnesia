@@ -201,6 +201,7 @@ export interface GameState {
   maps: Record<string, GameMapState>;
   inventory: BaseItem[];
   turn: number;
+  gameTimeSeconds: number;
 }
 
 export interface GameMapState {

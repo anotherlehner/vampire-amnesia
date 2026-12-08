@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   FLOOR,
+  GAME_START_TIME_SECONDS,
   LOW_GRASS,
   ROCK,
   STAIRS_DOWN,
@@ -22,7 +23,7 @@ import {
   CAVE_FIELD_OF_VIEW_RADIUS,
   FIELD_OF_VIEW_RADIUS,
   formatGameTime,
-  getPaletteForTurn,
+  getPaletteForGameTime,
   GameDisplay,
   LOG_LINE_COUNT,
 } from "../src/renderer";
@@ -141,7 +142,7 @@ describe("drawGame", () => {
 
   it("lists the key commands on the help screen", () => {
     const display = new RecordingDisplay();
-    drawHelpScreen(display, 1);
+    drawHelpScreen(display, GAME_START_TIME_SECONDS);
 
     const rowText = (y: number): string => {
       const row = new Map<number, string>();
@@ -177,7 +178,7 @@ describe("drawGame", () => {
     drawInventoryScreen(
       display,
       player,
-      42,
+      GAME_START_TIME_SECONDS + 6 * 60 + 50,
       [
         { name: "health potion", glyph: "!", x: 1, y: 1 },
         { name: "health potion", glyph: "!", x: 2, y: 2 },
@@ -206,31 +207,33 @@ describe("drawGame", () => {
     expect(rowText(3).trimEnd()).toBe("(a) health potion x2");
   });
 
-  it("formats a 12-hour clock that advances ten seconds per turn", () => {
-    expect(formatGameTime(1)).toBe("08:00:00 PM");
-    expect(formatGameTime(2)).toBe("08:00:10 PM");
-    expect(formatGameTime(3601)).toBe("06:00:00 AM");
-    expect(formatGameTime(4321)).toBe("08:00:00 AM");
-    expect(formatGameTime(7921)).toBe("06:00:00 PM");
-    expect(formatGameTime(8641)).toBe("08:00:00 PM");
+  it("formats elapsed game time as a 12-hour clock", () => {
+    expect(formatGameTime(20 * 60 * 60)).toBe("08:00:00 PM");
+    expect(formatGameTime(20 * 60 * 60 + 10)).toBe("08:00:10 PM");
+    expect(formatGameTime(6 * 60 * 60)).toBe("06:00:00 AM");
+    expect(formatGameTime(8 * 60 * 60)).toBe("08:00:00 AM");
+    expect(formatGameTime(18 * 60 * 60)).toBe("06:00:00 PM");
+    expect(formatGameTime(24 * 60 * 60 + 20 * 60 * 60)).toBe(
+      "08:00:00 PM",
+    );
   });
 
   it("uses yellow for daytime and purple for nighttime", () => {
     const display = new RecordingDisplay();
     const player = createPlayer(createTestMap());
-    const clockBackgroundAt = (turn: number): string | undefined => {
+    const clockBackgroundAt = (gameTimeSeconds: number): string | undefined => {
       display.calls = [];
-      drawInventoryScreen(display, player, turn, []);
+      drawInventoryScreen(display, player, gameTimeSeconds, []);
       return display.calls
         .filter(({ x, y }) => x === "TIME: ".length && y === 0)
         .slice(-1)[0]?.background;
     };
 
-    expect(clockBackgroundAt(1)).toBe("#800080");
-    expect(clockBackgroundAt(3601)).toBe("#ffff00");
-    expect(clockBackgroundAt(7921)).toBe("#800080");
-    expect(getPaletteForTurn(3601)).toBe(DAY_PALETTE);
-    expect(getPaletteForTurn(1)).toBe(NIGHT_PALETTE);
+    expect(clockBackgroundAt(20 * 60 * 60)).toBe("#800080");
+    expect(clockBackgroundAt(6 * 60 * 60)).toBe("#ffff00");
+    expect(clockBackgroundAt(18 * 60 * 60)).toBe("#800080");
+    expect(getPaletteForGameTime(6 * 60 * 60)).toBe(DAY_PALETTE);
+    expect(getPaletteForGameTime(20 * 60 * 60)).toBe(NIGHT_PALETTE);
   });
 
   it("draws the HUD, terrain, player, and four log rows", () => {
@@ -257,6 +260,7 @@ describe("drawGame", () => {
         },
       }],
       groundItems: [{ name: "health potion", glyph: "!", x: 4, y: 3 }],
+      gameTimeSeconds: GAME_START_TIME_SECONDS,
       turn: 1,
       logMessages: [{ text: "Welcome", turn: 1 }],
     });
@@ -333,6 +337,7 @@ describe("drawGame", () => {
         },
       }],
       groundItems: [{ name: "health potion", glyph: "!", x: 4, y: 3 }],
+      gameTimeSeconds: 6 * 60 * 60,
       turn: 3601,
       logMessages: [
         { text: "Welcome", turn: 3601, kind: "welcome" as const },
@@ -381,6 +386,7 @@ describe("drawGame", () => {
       map,
       player,
       creatures: [],
+      gameTimeSeconds: GAME_START_TIME_SECONDS,
       turn: 1,
       logMessages: [],
     };
@@ -389,7 +395,8 @@ describe("drawGame", () => {
       player.health = health;
       display.calls = [];
       drawGame(display, state);
-      const barStart = `TIME: ${formatGameTime(state.turn)}          HP: `.length;
+      const barStart =
+        `TIME: ${formatGameTime(state.gameTimeSeconds)}          HP: `.length;
       const backgrounds = Array.from({ length: 10 }, (_, index) =>
         display.calls
           .filter(({ x, y }) => x === barStart + index && y === 0)
@@ -427,20 +434,23 @@ describe("drawGame", () => {
   it("uses readable health-number contrast in both status-bar palettes", () => {
     const display = new RecordingDisplay();
     const player = createPlayer(createTestMap());
-    const healthNumberAt = (turn: number): DrawCall | undefined => {
+    const healthNumberAt = (
+      gameTimeSeconds: number,
+    ): DrawCall | undefined => {
       display.calls = [];
-      drawInventoryScreen(display, player, turn, []);
-      const barStart = `TIME: ${formatGameTime(turn)}          HP: `.length;
+      drawInventoryScreen(display, player, gameTimeSeconds, []);
+      const barStart =
+        `TIME: ${formatGameTime(gameTimeSeconds)}          HP: `.length;
       return display.calls
         .filter(({ x, y }) => x === barStart + 2 && y === 0)
         .slice(-1)[0];
     };
 
-    expect(healthNumberAt(1)).toMatchObject({
+    expect(healthNumberAt(20 * 60 * 60)).toMatchObject({
       foreground: NIGHT_PALETTE.statusBar.health.healthy.foreground,
       background: NIGHT_PALETTE.statusBar.health.healthy.background,
     });
-    expect(healthNumberAt(3601)).toMatchObject({
+    expect(healthNumberAt(6 * 60 * 60)).toMatchObject({
       foreground: DAY_PALETTE.statusBar.health.healthy.foreground,
       background: DAY_PALETTE.statusBar.health.healthy.background,
     });
@@ -458,6 +468,7 @@ describe("drawGame", () => {
       map,
       player,
       creatures: [],
+      gameTimeSeconds: GAME_START_TIME_SECONDS,
       turn: 5,
       logMessages: [
         { text: "newer", turn: 5 },
@@ -514,6 +525,7 @@ describe("drawGame", () => {
       map,
       player,
       creatures: [],
+      gameTimeSeconds: GAME_START_TIME_SECONDS,
       turn: 1,
       logMessages: [
         { text: "Welcome to Vampire Amnesia", turn: 1, kind: "welcome" },
@@ -568,6 +580,7 @@ describe("drawGame", () => {
       groundItems: [
         { name: "health potion", glyph: "!", x: cursor.x, y: cursor.y },
       ],
+      gameTimeSeconds: GAME_START_TIME_SECONDS,
       turn: 8,
       logMessages: Array.from({ length: LOG_LINE_COUNT }, (_, index) => ({
         text: index === LOG_LINE_COUNT - 1 ? "Stale log" : "Message",
@@ -622,6 +635,7 @@ describe("drawGame", () => {
       map,
       player,
       creatures: [],
+      gameTimeSeconds: GAME_START_TIME_SECONDS,
       turn: 1,
       logMessages: [],
     };
@@ -676,6 +690,7 @@ describe("drawGame", () => {
       map,
       player,
       creatures: [],
+      gameTimeSeconds: GAME_START_TIME_SECONDS,
       turn: 1,
       logMessages: [],
     });
@@ -710,6 +725,7 @@ describe("drawGame", () => {
       map,
       player,
       creatures: [],
+      gameTimeSeconds: GAME_START_TIME_SECONDS,
       turn: 1,
       logMessages: [],
     });
@@ -759,7 +775,7 @@ describe("drawGame", () => {
       groundItems: [{ name: "mushroom", glyph: "%", x: 36, y: 17 }],
       logMessages: [],
     };
-    const renderWorld = (turn: number): {
+    const renderWorld = (gameTimeSeconds: number): {
       terrain?: DrawCall;
       upStairs?: DrawCall;
       downStairs?: DrawCall;
@@ -772,7 +788,7 @@ describe("drawGame", () => {
       status?: DrawCall;
     } => {
       const display = new RecordingDisplay();
-      drawGame(display, { ...state, turn });
+      drawGame(display, { ...state, turn: 1, gameTimeSeconds });
       const at = (x: number, y: number): DrawCall | undefined =>
         display.calls
           .filter((call) => call.x === x && call.y === y)
@@ -791,8 +807,8 @@ describe("drawGame", () => {
       };
     };
 
-    const night = renderWorld(1);
-    const day = renderWorld(3601);
+    const night = renderWorld(20 * 60 * 60);
+    const day = renderWorld(6 * 60 * 60);
 
     expect(CAVE_FIELD_OF_VIEW_RADIUS).toBe(FIELD_OF_VIEW_RADIUS / 2);
     expect(night.terrain).toMatchObject({

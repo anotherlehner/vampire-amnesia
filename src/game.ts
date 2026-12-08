@@ -4,8 +4,10 @@ import type {
   CreatureMovement,
 } from "./creatureAi";
 import {
+  ACTION_TIME_SECONDS,
   CELLULAR_CREATURES_PER_TYPE,
   CAVE_ENTRANCE,
+  GAME_START_TIME_SECONDS,
   PLAYER_ATTACK_DAMAGE,
   ROCK,
   STAIRS_DOWN,
@@ -347,6 +349,7 @@ export function createGameState(): GameState {
     maps: { [forest.id]: forest },
     inventory: [],
     turn: 1,
+    gameTimeSeconds: GAME_START_TIME_SECONDS,
   };
 }
 
@@ -355,6 +358,7 @@ export function advancePlayerTurn(
   action: TurnAction | null,
 ): GameTransition {
   let turnState = game;
+  let actionTimeSeconds = 0;
   if (action === "enter") {
     const current = game.maps[game.currentMapId];
     const entered =
@@ -365,12 +369,14 @@ export function advancePlayerTurn(
       return { game, events: [] };
     }
     turnState = entered;
+    actionTimeSeconds = ACTION_TIME_SECONDS.mapTransition;
   } else if (action === "ascend") {
     const ascended = ascendMap(game);
     if (!ascended) {
       return { game, events: [] };
     }
     turnState = ascended;
+    actionTimeSeconds = ACTION_TIME_SECONDS.mapTransition;
   }
 
   const location = turnState.maps[turnState.currentMapId];
@@ -384,14 +390,73 @@ export function advancePlayerTurn(
   const result = direction
     ? movePlayer(location.player, location.map, direction, location.creatures)
     : { player: location.player, creatures: location.creatures };
-  const pickup = pickUpItemsAtPosition(result.player, location.groundItems);
+
+  if (result.combatDamage) {
+    actionTimeSeconds = ACTION_TIME_SECONDS.combat;
+  } else if (action === "wait" || action === null) {
+    actionTimeSeconds = ACTION_TIME_SECONDS.wait;
+  } else if (direction) {
+    actionTimeSeconds = ACTION_TIME_SECONDS.move;
+  }
+
+  return completePlayerTurn(
+    game,
+    turnState,
+    result,
+    turnState.inventory,
+    actionTimeSeconds,
+  );
+}
+
+export function advanceInventoryUse(
+  game: GameState,
+  key: string,
+): GameTransition {
+  const turn = game.turn + 1;
+  const location = game.maps[game.currentMapId];
+  const result = useInventoryItem(
+    location.player,
+    game.inventory,
+    key,
+    turn,
+  );
+  if (!result) {
+    return { game, events: [] };
+  }
+
+  return completePlayerTurn(
+    game,
+    game,
+    {
+      player: result.player,
+      creatures: location.creatures,
+    },
+    result.inventory,
+    ACTION_TIME_SECONDS.useInventoryItem,
+    result.events,
+  );
+}
+
+function completePlayerTurn(
+  originalGame: GameState,
+  turnState: GameState,
+  playerTurn: PlayerTurnResult,
+  inventory: BaseItem[],
+  actionTimeSeconds: number,
+  initialEvents: readonly GameEvent[] = [],
+): GameTransition {
+  const location = turnState.maps[turnState.currentMapId];
+  const pickup = pickUpItemsAtPosition(
+    playerTurn.player,
+    location.groundItems,
+  );
   const turn = turnState.turn + 1;
   const creatureTurn = takeCreatureTurns(
     location.map,
-    result.player,
-    result.creatures,
+    playerTurn.player,
+    playerTurn.creatures,
     Math.random,
-    result.attackedCreatureAI,
+    playerTurn.attackedCreatureAI,
   );
 
   const nextGame: GameState = {
@@ -405,40 +470,44 @@ export function advancePlayerTurn(
         groundItems: pickup.remainingItems,
       },
     },
-    inventory: [...turnState.inventory, ...pickup.pickedUp],
+    inventory: [...inventory, ...pickup.pickedUp],
     turn,
+    gameTimeSeconds:
+      turnState.gameTimeSeconds +
+      actionTimeSeconds +
+      pickup.pickedUp.length * ACTION_TIME_SECONDS.pickup,
   };
-  const events: GameEvent[] = [];
+  const events: GameEvent[] = [...initialEvents];
 
-  if (game.currentMapId !== nextGame.currentMapId) {
+  if (originalGame.currentMapId !== nextGame.currentMapId) {
     events.push({
       type: "map-changed",
-      fromMapId: game.currentMapId,
+      fromMapId: originalGame.currentMapId,
       toMapId: nextGame.currentMapId,
       turn,
     });
   }
   if (
-    result.player.x !== location.player.x ||
-    result.player.y !== location.player.y
+    playerTurn.player.x !== location.player.x ||
+    playerTurn.player.y !== location.player.y
   ) {
     events.push({
       type: "player-moved",
       from: { x: location.player.x, y: location.player.y },
-      to: { x: result.player.x, y: result.player.y },
+      to: { x: playerTurn.player.x, y: playerTurn.player.y },
       turn,
     });
   }
   for (const item of pickup.pickedUp) {
     events.push({ type: "item-picked-up", itemName: item.name, turn });
   }
-  if (result.combatDamage) {
+  if (playerTurn.combatDamage) {
     const {
       creatureName,
       damageToCreature,
       damageToPlayer,
       creatureDied,
-    } = result.combatDamage;
+    } = playerTurn.combatDamage;
     events.push({
       type: "player-attacked-creature",
       creatureName,

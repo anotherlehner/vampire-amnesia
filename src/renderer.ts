@@ -2,8 +2,10 @@ import * as ROT from "rot-js";
 import {
   CAVE_ENTRANCE,
   FLOOR,
+  GAME_START_TIME_SECONDS,
   LOW_GRASS,
   ROCK,
+  SECONDS_PER_DAY,
   SHRUB,
   STAIRS_DOWN,
   STAIRS_UP,
@@ -28,9 +30,6 @@ import { CAVE_PALETTE, DAY_PALETTE, NIGHT_PALETTE } from "./palette";
 import type { ColorPair, GamePalette } from "./palette";
 
 const HEALTH_BAR_WIDTH = 10;
-const GAME_START_TIME_SECONDS = 20 * 60 * 60;
-const GAME_SECONDS_PER_TURN = 10;
-const SECONDS_PER_DAY = 24 * 60 * 60;
 const DAY_START_HOUR = 6;
 const NIGHT_START_HOUR = 18;
 const PLAY_AREA_TOP = 1;
@@ -71,8 +70,9 @@ export interface GameRenderState {
   groundItems?: BaseItem[];
   exploredCells?: Set<number>;
   lookCursor?: LookCursorPosition;
-  turn: number;
+  gameTimeSeconds: number;
   logMessages: LogMessage[];
+  turn: number;
 }
 
 export interface GameRenderer {
@@ -81,13 +81,13 @@ export interface GameRenderer {
   showWindow: (
     text: string,
     responseKeys: string[],
-    turn: number,
+    gameTimeSeconds: number,
   ) => Promise<string>;
-  showHelpScreen: (turn: number) => void;
+  showHelpScreen: (gameTimeSeconds: number) => void;
   showWelcomeScreen: () => void;
   showInventoryScreen: (
     player: Player,
-    turn: number,
+    gameTimeSeconds: number,
     items: BaseItem[],
   ) => void;
 }
@@ -148,13 +148,23 @@ export function createRenderer(target: HTMLElement | string): GameRenderer {
       }
       drawGame(display, state, state.exploredCells ?? exploredCells);
     },
-    showWindow: (text, responseKeys, turn) =>
-      showWindow(display, canvas, text, responseKeys, getPaletteForTurn(turn)),
-    showHelpScreen: (turn) => drawHelpScreen(display, turn),
+    showWindow: (text, responseKeys, gameTimeSeconds) =>
+      showWindow(
+        display,
+        canvas,
+        text,
+        responseKeys,
+        getPaletteForGameTime(gameTimeSeconds),
+      ),
+    showHelpScreen: (gameTimeSeconds) =>
+      drawHelpScreen(display, gameTimeSeconds),
     showWelcomeScreen: () =>
-      drawWelcomeScreen(display, getPaletteForTurn(1)),
-    showInventoryScreen: (player, turn, items) =>
-      drawInventoryScreen(display, player, turn, items),
+      drawWelcomeScreen(
+        display,
+        getPaletteForGameTime(GAME_START_TIME_SECONDS),
+      ),
+    showInventoryScreen: (player, gameTimeSeconds, items) =>
+      drawInventoryScreen(display, player, gameTimeSeconds, items),
   };
 }
 
@@ -269,8 +279,11 @@ export function drawWelcomeScreen(
   drawCenteredRow(display, 20, "Press any key to start", palette.welcome);
 }
 
-export function drawHelpScreen(display: GameDisplay, turn: number): void {
-  const palette = getPaletteForTurn(turn);
+export function drawHelpScreen(
+  display: GameDisplay,
+  gameTimeSeconds: number,
+): void {
+  const palette = getPaletteForGameTime(gameTimeSeconds);
   clearScreen(display, palette);
   drawRow(
     display,
@@ -314,12 +327,12 @@ export function drawHelpScreen(display: GameDisplay, turn: number): void {
 export function drawInventoryScreen(
   display: GameDisplay,
   player: Player,
-  turn: number,
+  gameTimeSeconds: number,
   items: BaseItem[],
 ): void {
-  const palette = getPaletteForTurn(turn);
+  const palette = getPaletteForGameTime(gameTimeSeconds);
   clearScreen(display, palette);
-  drawPlayerStatusBar(display, player, turn, palette);
+  drawPlayerStatusBar(display, player, gameTimeSeconds, palette);
   drawRow(
     display,
     1,
@@ -352,7 +365,7 @@ export function drawGame(
   exploredCells: Set<number> = new Set<number>(),
 ): void {
   const { map, player, lookCursor } = state;
-  const uiPalette = getPaletteForTurn(state.turn);
+  const uiPalette = getPaletteForGameTime(state.gameTimeSeconds);
   const palette: GamePalette =
     map.environment === "cave"
       ? { ...uiPalette, ...CAVE_PALETTE }
@@ -436,16 +449,21 @@ function drawStatusBar(
     return;
   }
 
-  drawPlayerStatusBar(display, state.player, state.turn, palette);
+  drawPlayerStatusBar(
+    display,
+    state.player,
+    state.gameTimeSeconds,
+    palette,
+  );
 }
 
 function drawPlayerStatusBar(
   display: GameDisplay,
   player: Player,
-  turn: number,
+  gameTimeSeconds: number,
   palette: GamePalette,
 ): void {
-  const clock = formatGameTime(turn);
+  const clock = formatGameTime(gameTimeSeconds);
   const statusText = `TIME: ${clock}          HP: `;
   drawRow(
     display,
@@ -507,8 +525,8 @@ function drawPlayerStatusBar(
   }
 }
 
-export function formatGameTime(turn: number): string {
-  const secondsIntoDay = getSecondsIntoDay(turn);
+export function formatGameTime(gameTimeSeconds: number): string {
+  const secondsIntoDay = getSecondsIntoDay(gameTimeSeconds);
   const hour24 = Math.floor(secondsIntoDay / 3600);
   const hour12 = hour24 % 12 || 12;
   const minutes = Math.floor((secondsIntoDay % 3600) / 60);
@@ -518,20 +536,17 @@ export function formatGameTime(turn: number): string {
   return `${String(hour12).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")} ${period}`;
 }
 
-function isDaytime(turn: number): boolean {
-  const hour24 = Math.floor(getSecondsIntoDay(turn) / 3600);
+function isDaytime(gameTimeSeconds: number): boolean {
+  const hour24 = Math.floor(getSecondsIntoDay(gameTimeSeconds) / 3600);
   return hour24 >= DAY_START_HOUR && hour24 < NIGHT_START_HOUR;
 }
 
-export function getPaletteForTurn(turn: number): GamePalette {
-  return isDaytime(turn) ? DAY_PALETTE : NIGHT_PALETTE;
+export function getPaletteForGameTime(gameTimeSeconds: number): GamePalette {
+  return isDaytime(gameTimeSeconds) ? DAY_PALETTE : NIGHT_PALETTE;
 }
 
-function getSecondsIntoDay(turn: number): number {
-  return (
-    (GAME_START_TIME_SECONDS + (turn - 1) * GAME_SECONDS_PER_TURN) %
-    SECONDS_PER_DAY
-  );
+function getSecondsIntoDay(gameTimeSeconds: number): number {
+  return gameTimeSeconds % SECONDS_PER_DAY;
 }
 
 function drawTerrain(

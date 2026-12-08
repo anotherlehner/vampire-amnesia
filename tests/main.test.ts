@@ -1,16 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
+  advanceInventoryUse,
   advancePlayerTurn,
   getTurnAction,
 } from "../src/game";
 import {
   CAVE_ENTRANCE,
   FLOOR,
+  GAME_START_TIME_SECONDS,
   STAIRS_DOWN,
   STAIRS_UP,
   WALL,
 } from "../src/constants";
-import { createMushroom } from "../src/factory";
+import { createHealthPotion, createMushroom } from "../src/factory";
 import type { GameMap, GameMapState, GameState } from "../src/model";
 
 function advanceGame(game: GameState, action: Parameters<typeof advancePlayerTurn>[1]) {
@@ -65,6 +67,7 @@ function createGameState(): GameState {
     maps: { [forest.id]: forest },
     inventory: [],
     turn: 1,
+    gameTimeSeconds: GAME_START_TIME_SECONDS,
   };
 }
 
@@ -92,6 +95,7 @@ describe("turn advancement", () => {
       turn: 2,
     });
     expect(transition.game.inventory).toContain(mushroom);
+    expect(transition.game.gameTimeSeconds - game.gameTimeSeconds).toBe(610);
   });
 
   it("emits no movement event for a blocked action", () => {
@@ -107,6 +111,7 @@ describe("turn advancement", () => {
       type: "turn-advanced",
       turn: 2,
     });
+    expect(transition.game.gameTimeSeconds - game.gameTimeSeconds).toBe(600);
   });
 
   it("emits a map-change event when entering a cave", () => {
@@ -120,6 +125,7 @@ describe("turn advancement", () => {
       fromMapId: "forest",
       toMapId: "cave:cave-test:0",
     });
+    expect(transition.game.gameTimeSeconds - game.gameTimeSeconds).toBe(600);
   });
 
   it("emits a player-death event after the lethal creature attack", () => {
@@ -149,15 +155,17 @@ describe("turn advancement", () => {
     const next = advanceGame(game, "left");
 
     expect(next.turn).toBe(2);
+    expect(next.gameTimeSeconds - game.gameTimeSeconds).toBe(600);
     expect(next.maps.forest.player).toMatchObject({ x: 4, y: 4 });
     expect(next.maps.forest.creatures[0]).toMatchObject({ x: 6, y: 4 });
   });
 
   it("advances a wait action without moving the player", () => {
     const game = createGameState();
-    const next = advanceGame(game, null);
+    const next = advanceGame(game, "wait");
 
     expect(next.turn).toBe(2);
+    expect(next.gameTimeSeconds - game.gameTimeSeconds).toBe(600);
     expect(next.maps.forest.player).toMatchObject({ x: 4, y: 4 });
     expect(next.maps.forest.creatures[0]).toMatchObject({ x: 6, y: 4 });
   });
@@ -242,11 +250,12 @@ describe("turn advancement", () => {
     game.maps.forest.groundItems.push(mushroom);
     game.maps.forest.player.health = 20;
 
-    const next = advanceGame(game, null);
+    const next = advanceGame(game, "wait");
 
     expect(next.inventory).toEqual([mushroom]);
     expect(next.maps.forest.groundItems).toEqual([]);
     expect(next.maps.forest.player.health).toBe(20);
+    expect(next.gameTimeSeconds - game.gameTimeSeconds).toBe(610);
     expect(
       advancePlayerTurn(game, null).events,
     ).toContainEqual({
@@ -254,6 +263,55 @@ describe("turn advancement", () => {
       itemName: "mushroom",
       turn: 2,
     });
+  });
+
+  it("charges combat as a small action without adding movement time", () => {
+    const game = createGameState();
+    game.maps.forest.creatures[0] = {
+      ...game.maps.forest.creatures[0],
+      x: 5,
+      y: 4,
+    };
+
+    const next = advanceGame(game, "right");
+
+    expect(next.gameTimeSeconds - game.gameTimeSeconds).toBe(10);
+    expect(next.turn).toBe(2);
+    expect(next.maps.forest.creatures[0].health).toBe(5);
+  });
+
+  it("advances a full turn when a valid inventory item is used", () => {
+    const game = createGameState();
+    const potion = createHealthPotion(0, 0);
+    game.inventory.push(potion);
+    game.maps.forest.player.health = 20;
+
+    const transition = advanceInventoryUse(game, "a");
+
+    expect(transition.game.turn).toBe(2);
+    expect(transition.game.gameTimeSeconds - game.gameTimeSeconds).toBe(10);
+    expect(transition.game.inventory).toEqual([]);
+    expect(transition.game.maps.forest.player.health).toBe(30);
+    expect(transition.game.maps.forest.creatures[0]).toMatchObject({
+      x: 6,
+      y: 4,
+    });
+    expect(transition.events).toContainEqual({
+      type: "item-used",
+      itemName: "health potion",
+      healthRestored: 10,
+      turn: 2,
+    });
+    expect(transition.events[transition.events.length - 1]).toEqual({
+      type: "turn-advanced",
+      turn: 2,
+    });
+  });
+
+  it("does not advance time or turns for an invalid inventory selection", () => {
+    const game = createGameState();
+
+    expect(advanceInventoryUse(game, "a")).toEqual({ game, events: [] });
   });
 
   it("ignores cave travel keys when the player is not on a transition cell", () => {
