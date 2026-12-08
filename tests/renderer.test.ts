@@ -545,6 +545,40 @@ describe("drawGame", () => {
     checkBar(0, 0, 10);
   });
 
+  it("right-aligns the player's current tile in the status bar", () => {
+    const display = new RecordingDisplay();
+    const map = createTestMap(6, 6);
+    const player = createPlayer(map);
+    map.cells[player.x][player.y] = LOW_GRASS;
+
+    drawGame(display, {
+      map,
+      player,
+      creatures: [],
+      gameTimeSeconds: GAME_START_TIME_SECONDS,
+      turn: 1,
+      logMessages: [],
+    });
+
+    const status = [...new Map(
+      display.calls
+        .filter(({ y }) => y === 0)
+        .map(({ x, glyph }) => [x, glyph]),
+    ).entries()]
+      .sort(([firstX], [secondX]) => firstX - secondX)
+      .map(([, glyph]) => glyph)
+      .join("");
+
+    expect(status.endsWith("low grass")).toBe(true);
+    expect(
+      display.calls.filter(
+        ({ y }) => y === 0,
+      ).some(({ x, glyph }) =>
+        x === VIEWPORT_WIDTH - "low grass".length && glyph === "l",
+      ),
+    ).toBe(true);
+  });
+
   it("uses readable health-number contrast in both status-bar palettes", () => {
     const display = new RecordingDisplay();
     const player = createPlayer(createTestMap());

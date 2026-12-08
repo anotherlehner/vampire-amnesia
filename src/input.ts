@@ -21,6 +21,7 @@ import {
   getViewportOffset,
 } from "./game";
 import { MessageLog, logGameEvent } from "./messageLog";
+import { getTileName } from "./map";
 import type { GameSession, TurnAction } from "./model";
 import { LOG_LINE_COUNT } from "./renderer";
 
@@ -554,11 +555,13 @@ function renderInventory(session: GameSession): void {
   if (!session.game) {
     return;
   }
+  const location = session.game.maps[session.game.currentMapId];
   session.renderer.showInventoryScreen(
-    session.game.maps[session.game.currentMapId].player,
+    location.player,
     session.game.gameTimeSeconds,
     session.game.inventory,
     session.inventorySelection,
+    getTileName(location.map.cells[location.player.x]?.[location.player.y]),
   );
 }
 

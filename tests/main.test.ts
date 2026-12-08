@@ -98,7 +98,7 @@ describe("turn advancement", () => {
     expect(transition.game.gameTimeSeconds - game.gameTimeSeconds).toBe(610);
   });
 
-  it("emits no movement event for a blocked action", () => {
+  it("emits a blocked event without a movement event", () => {
     const game = createGameState();
     game.maps.forest.map.cells[3][4] = WALL;
 
@@ -107,6 +107,11 @@ describe("turn advancement", () => {
     expect(transition.events).not.toContainEqual(
       expect.objectContaining({ type: "player-moved" }),
     );
+    expect(transition.events).toContainEqual({
+      type: "player-blocked",
+      tile: WALL,
+      turn: 2,
+    });
     expect(transition.events[transition.events.length - 1]).toEqual({
       type: "turn-advanced",
       turn: 2,

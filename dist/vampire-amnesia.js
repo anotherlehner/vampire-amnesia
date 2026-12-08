@@ -4232,6 +4232,32 @@ void main() {
   function blocksMovementOrVision(cell) {
     return cell === WALL || cell === TREE || cell === ROCK;
   }
+  function getTileName(cell) {
+    switch (cell) {
+      case FLOOR:
+        return "dirt";
+      case WALL:
+        return "wall";
+      case LOW_GRASS:
+        return "low grass";
+      case TALL_GRASS:
+        return "tall grass";
+      case SHRUB:
+        return "shrub";
+      case TREE:
+        return "tree";
+      case CAVE_ENTRANCE:
+        return "cave entrance";
+      case STAIRS_UP:
+        return "stairs up";
+      case STAIRS_DOWN:
+        return "stairs down";
+      case ROCK:
+        return "rock";
+      default:
+        return "unknown";
+    }
+  }
   function createCellularMap(width = MAP_WIDTH, height = MAP_HEIGHT, random = Math.random, caveEntranceCount = DEFAULT_CAVE_ENTRANCE_COUNT) {
     if (!Number.isInteger(width) || width < 3) {
       throw new RangeError("Map width must be an integer of at least 3.");
@@ -4620,7 +4646,11 @@ void main() {
       return resolveCreatureCollision(player, creatures, targetCreature);
     }
     if (blocksMovementOrVision(map.cells[nextPosition.x][nextPosition.y])) {
-      return { player, creatures };
+      return {
+        player,
+        creatures,
+        blockedBy: map.cells[nextPosition.x][nextPosition.y]
+      };
     }
     return {
       player: { ...player, ...nextPosition },
@@ -4811,6 +4841,13 @@ void main() {
         type: "player-moved",
         from: { x: location.player.x, y: location.player.y },
         to: { x: playerTurn.player.x, y: playerTurn.player.y },
+        turn
+      });
+    }
+    if (playerTurn.blockedBy !== void 0) {
+      events.push({
+        type: "player-blocked",
+        tile: playerTurn.blockedBy,
         turn
       });
     }
@@ -5036,6 +5073,9 @@ void main() {
           `You use a ${event.itemName} and recover ${event.healthRestored} HP`,
           event.turn
         );
+        break;
+      case "player-blocked":
+        log.add(`Blocked by ${getTileName(event.tile)}`, event.turn);
         break;
       case "sunrise-warning":
         log.add("You feel the sun is rising", event.turn);
@@ -5568,14 +5608,15 @@ void main() {
           getPaletteForGameTime(GAME_START_TIME_SECONDS)
         );
       },
-      showInventoryScreen: (player, gameTimeSeconds, items, selectedIndex) => {
+      showInventoryScreen: (player, gameTimeSeconds, items, selectedIndex, currentTileName) => {
         setTerminalFont(false);
         drawInventoryScreen(
           display,
           player,
           gameTimeSeconds,
           items,
-          selectedIndex
+          selectedIndex,
+          currentTileName
         );
       },
       showDevTerminal: (terminal, gameTimeSeconds) => {
@@ -5701,10 +5742,16 @@ void main() {
       );
     });
   }
-  function drawInventoryScreen(display, player, gameTimeSeconds, items, selectedIndex = 0) {
+  function drawInventoryScreen(display, player, gameTimeSeconds, items, selectedIndex = 0, currentTileName) {
     const palette = getPaletteForGameTime(gameTimeSeconds);
     clearScreen(display, palette);
-    drawPlayerStatusBar(display, player, gameTimeSeconds, palette);
+    drawPlayerStatusBar(
+      display,
+      player,
+      gameTimeSeconds,
+      palette,
+      currentTileName
+    );
     drawRow(
       display,
       1,
@@ -5802,10 +5849,11 @@ void main() {
       display,
       state.player,
       state.gameTimeSeconds,
-      palette
+      palette,
+      getTileName(state.map.cells[state.player.x]?.[state.player.y])
     );
   }
-  function drawPlayerStatusBar(display, player, gameTimeSeconds, palette) {
+  function drawPlayerStatusBar(display, player, gameTimeSeconds, palette, currentTileName) {
     const clock = formatGameClock(gameTimeSeconds);
     const statusText = `TIME: ${clock}          HP: `;
     drawRow(
@@ -5852,6 +5900,18 @@ void main() {
         colors.foreground,
         colors.background
       );
+    }
+    if (currentTileName) {
+      const start2 = VIEWPORT_WIDTH - currentTileName.length;
+      for (let index = 0; index < currentTileName.length; index += 1) {
+        display.draw(
+          start2 + index,
+          0,
+          currentTileName[index],
+          palette.statusBar.foreground,
+          palette.statusBar.background
+        );
+      }
     }
   }
   function formatGameTime(gameTimeSeconds) {
@@ -6025,7 +6085,7 @@ void main() {
     drawRow(
       display,
       LOG_START_ROW + 2,
-      `Landscape: ${getLandscapeName(cell)}`,
+      `Landscape: ${getTileName(cell)}`,
       foreground,
       background
     );
@@ -6053,32 +6113,6 @@ void main() {
           palette.messages.background
         );
       }
-    }
-  }
-  function getLandscapeName(cell) {
-    switch (cell) {
-      case FLOOR:
-        return "dirt";
-      case WALL:
-        return "wall";
-      case LOW_GRASS:
-        return "low grass";
-      case TALL_GRASS:
-        return "tall grass";
-      case SHRUB:
-        return "shrub";
-      case TREE:
-        return "tree";
-      case CAVE_ENTRANCE:
-        return "cave entrance";
-      case STAIRS_UP:
-        return "stairs up";
-      case STAIRS_DOWN:
-        return "stairs down";
-      case ROCK:
-        return "rock";
-      default:
-        return "unknown";
     }
   }
   function getTileAppearance(cell, visibility, palette) {
@@ -6485,11 +6519,13 @@ void main() {
     if (!session.game) {
       return;
     }
+    const location = session.game.maps[session.game.currentMapId];
     session.renderer.showInventoryScreen(
-      session.game.maps[session.game.currentMapId].player,
+      location.player,
       session.game.gameTimeSeconds,
       session.game.inventory,
-      session.inventorySelection
+      session.inventorySelection,
+      getTileName(location.map.cells[location.player.x]?.[location.player.y])
     );
   }
   function isDirectionAction(action) {

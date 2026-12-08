@@ -33,7 +33,7 @@ import type {
   MapCell,
   Player,
 } from "./model";
-import { blocksMovementOrVision } from "./map";
+import { blocksMovementOrVision, getTileName } from "./map";
 import { getLogMessageColor, LogMessage } from "./messageLog";
 import {
   CAVE_PALETTE,
@@ -103,6 +103,7 @@ export interface GameRenderer {
     gameTimeSeconds: number,
     items: BaseItem[],
     selectedIndex: number,
+    currentTileName?: string,
   ) => void;
   showDevTerminal: (
     terminal: DevTerminalState,
@@ -216,7 +217,13 @@ export function createRenderer(target: HTMLElement | string): GameRenderer {
         getPaletteForGameTime(GAME_START_TIME_SECONDS),
       );
     },
-    showInventoryScreen: (player, gameTimeSeconds, items, selectedIndex) => {
+    showInventoryScreen: (
+      player,
+      gameTimeSeconds,
+      items,
+      selectedIndex,
+      currentTileName,
+    ) => {
       setTerminalFont(false);
       drawInventoryScreen(
         display,
@@ -224,6 +231,7 @@ export function createRenderer(target: HTMLElement | string): GameRenderer {
         gameTimeSeconds,
         items,
         selectedIndex,
+        currentTileName,
       );
     },
     showDevTerminal: (terminal, gameTimeSeconds) => {
@@ -379,10 +387,17 @@ export function drawInventoryScreen(
   gameTimeSeconds: number,
   items: BaseItem[],
   selectedIndex: number = 0,
+  currentTileName?: string,
 ): void {
   const palette = getPaletteForGameTime(gameTimeSeconds);
   clearScreen(display, palette);
-  drawPlayerStatusBar(display, player, gameTimeSeconds, palette);
+  drawPlayerStatusBar(
+    display,
+    player,
+    gameTimeSeconds,
+    palette,
+    currentTileName,
+  );
   drawRow(
     display,
     1,
@@ -505,6 +520,7 @@ function drawStatusBar(
     state.player,
     state.gameTimeSeconds,
     palette,
+    getTileName(state.map.cells[state.player.x]?.[state.player.y]),
   );
 }
 
@@ -513,6 +529,7 @@ function drawPlayerStatusBar(
   player: Player,
   gameTimeSeconds: number,
   palette: GamePalette,
+  currentTileName?: string,
 ): void {
   const clock = formatGameClock(gameTimeSeconds);
   const statusText = `TIME: ${clock}          HP: `;
@@ -573,6 +590,18 @@ function drawPlayerStatusBar(
       colors.foreground,
       colors.background,
     );
+  }
+  if (currentTileName) {
+    const start = VIEWPORT_WIDTH - currentTileName.length;
+    for (let index = 0; index < currentTileName.length; index += 1) {
+      display.draw(
+        start + index,
+        0,
+        currentTileName[index],
+        palette.statusBar.foreground,
+        palette.statusBar.background,
+      );
+    }
   }
 }
 
@@ -841,7 +870,7 @@ function drawLookInformation(
   drawRow(
     display,
     LOG_START_ROW + 2,
-    `Landscape: ${getLandscapeName(cell)}`,
+    `Landscape: ${getTileName(cell)}`,
     foreground,
     background,
   );
@@ -876,33 +905,6 @@ function drawLogMessages(
         palette.messages.background,
       );
     }
-  }
-}
-
-function getLandscapeName(cell: MapCell | undefined): string {
-  switch (cell) {
-    case FLOOR:
-      return "dirt";
-    case WALL:
-      return "wall";
-    case LOW_GRASS:
-      return "low grass";
-    case TALL_GRASS:
-      return "tall grass";
-    case SHRUB:
-      return "shrub";
-    case TREE:
-      return "tree";
-    case CAVE_ENTRANCE:
-      return "cave entrance";
-    case STAIRS_UP:
-      return "stairs up";
-    case STAIRS_DOWN:
-      return "stairs down";
-    case ROCK:
-      return "rock";
-    default:
-      return "unknown";
   }
 }
 

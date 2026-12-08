@@ -293,7 +293,11 @@ export function movePlayer(
   }
 
   if (blocksMovementOrVision(map.cells[nextPosition.x][nextPosition.y])) {
-    return { player, creatures };
+    return {
+      player,
+      creatures,
+      blockedBy: map.cells[nextPosition.x][nextPosition.y],
+    };
   }
 
   return {
@@ -555,6 +559,13 @@ function completePlayerTurn(
       type: "player-moved",
       from: { x: location.player.x, y: location.player.y },
       to: { x: playerTurn.player.x, y: playerTurn.player.y },
+      turn,
+    });
+  }
+  if (playerTurn.blockedBy !== undefined) {
+    events.push({
+      type: "player-blocked",
+      tile: playerTurn.blockedBy,
       turn,
     });
   }

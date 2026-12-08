@@ -66,7 +66,9 @@ randomly placed obstacles. The player cannot walk through walls or obstacles.
 The interface uses a 60x41 character
 grid: a status row at the top, a 60x35 play area that scrolls across the world,
 and a four-row message area at the bottom, separated from the play area by a
-line. The player stays centered in the view while it can scroll and moves
+line. The current tile name is shown at the right end of the status row, and
+walking into a wall, tree, or rock adds a `Blocked by <tile>` message. The
+player stays centered in the view while it can scroll and moves
 toward the edge of the view when the map boundary prevents further scrolling.
 Press `h` or Options/Start to show help and `.` or R1/RB to wait. On a cave
 entrance or stair, R2/RT performs the contextual enter, descend, or return

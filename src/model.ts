@@ -105,6 +105,7 @@ export interface PlayerTurnResult {
   creatures: Creature[];
   attackedCreatureAI?: CreatureAIState;
   combatDamage?: CombatDamage;
+  blockedBy?: MapCell;
 }
 
 export interface GamePosition {
@@ -138,6 +139,11 @@ export type GameEvent =
       type: "player-moved";
       from: GamePosition;
       to: GamePosition;
+      turn: number;
+    }>
+  | Readonly<{
+      type: "player-blocked";
+      tile: MapCell;
       turn: number;
     }>
   | Readonly<{

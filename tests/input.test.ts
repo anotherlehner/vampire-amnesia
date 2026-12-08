@@ -284,6 +284,7 @@ describe("normalized action handling", () => {
       expect.any(Number),
       session.game!.inventory,
       1,
+      "dirt",
     );
 
     expect(getKeyboardAction("inventory", "b")).toBeNull();

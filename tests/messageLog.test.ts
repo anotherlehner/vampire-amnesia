@@ -5,6 +5,7 @@ import {
   getLogMessageColor,
   logGameEvent,
 } from "../src/messageLog";
+import { TREE } from "../src/constants";
 import { DAY_PALETTE } from "../src/palette";
 
 const LOG_COLORS = DAY_PALETTE.messages;
@@ -73,6 +74,19 @@ describe("MessageLog", () => {
     ).toEqual([
       "You sense the sun is setting",
       "You feel the sun is rising",
+    ]);
+  });
+
+  it("logs the name of terrain blocking player movement", () => {
+    const log = new MessageLog();
+    logGameEvent(log, {
+      type: "player-blocked",
+      tile: TREE,
+      turn: 3,
+    });
+
+    expect(log.getVisibleMessages(3, 1).map(({ text }) => text)).toEqual([
+      "Blocked by tree",
     ]);
   });
 

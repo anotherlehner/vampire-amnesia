@@ -30,6 +30,33 @@ export function blocksMovementOrVision(cell: MapCell): boolean {
   return cell === WALL || cell === TREE || cell === ROCK;
 }
 
+export function getTileName(cell: MapCell | undefined): string {
+  switch (cell) {
+    case FLOOR:
+      return "dirt";
+    case WALL:
+      return "wall";
+    case LOW_GRASS:
+      return "low grass";
+    case TALL_GRASS:
+      return "tall grass";
+    case SHRUB:
+      return "shrub";
+    case TREE:
+      return "tree";
+    case CAVE_ENTRANCE:
+      return "cave entrance";
+    case STAIRS_UP:
+      return "stairs up";
+    case STAIRS_DOWN:
+      return "stairs down";
+    case ROCK:
+      return "rock";
+    default:
+      return "unknown";
+  }
+}
+
 export interface CaveLevel {
   map: GameMap;
   start: { x: number; y: number };

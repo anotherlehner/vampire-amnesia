@@ -367,8 +367,13 @@ describe("movePlayer", () => {
       maxHealth: 30,
     };
 
-    expect(movePlayer(player, map, "left").player).toBe(player);
-    expect(movePlayer(player, map, "up").player).toBe(player);
+    const left = movePlayer(player, map, "left");
+    const up = movePlayer(player, map, "up");
+
+    expect(left.player).toBe(player);
+    expect(left.blockedBy).toBe(WALL);
+    expect(up.player).toBe(player);
+    expect(up.blockedBy).toBe(WALL);
   });
 
   it("allows movement through grass and shrubs but not trees", () => {
@@ -383,7 +388,9 @@ describe("movePlayer", () => {
     }
 
     map.cells[player.x + 1][player.y] = TREE;
-    expect(movePlayer(player, map, "right").player).toBe(player);
+    const blocked = movePlayer(player, map, "right");
+    expect(blocked.player).toBe(player);
+    expect(blocked.blockedBy).toBe(TREE);
   });
 
   it("damages the player and creature and provokes it when bumped", () => {

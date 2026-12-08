@@ -1,5 +1,6 @@
 import type { GamePalette } from "./palette";
 import type { GameEvent } from "./model";
+import { getTileName } from "./map";
 
 export interface LogMessage {
   text: string;
@@ -65,6 +66,9 @@ export function logGameEvent(log: MessageLog, event: GameEvent): void {
         `You use a ${event.itemName} and recover ${event.healthRestored} HP`,
         event.turn,
       );
+      break;
+    case "player-blocked":
+      log.add(`Blocked by ${getTileName(event.tile)}`, event.turn);
       break;
     case "sunrise-warning":
       log.add("You feel the sun is rising", event.turn);
